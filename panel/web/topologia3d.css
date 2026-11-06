@@ -1,0 +1,67 @@
+/* Topología isométrica con el estilo de la demo nd2tech.com/demos/infraestructura (la dibuja pintarTopologia en app.js) */
+.red3d { background: #e8ecf1; --t-txt: #0f172a; --t-gris: #5b6678; --t-etq: #ffffff; --t-borde: rgba(15, 23, 42, .14); font-family: Inter, system-ui, sans-serif; }
+.red3d .fondo-iso { fill: #e8ecf1; }
+/* zonas en el suelo */
+.red3d .zona-p { fill: var(--c); fill-opacity: .07; stroke: var(--c); stroke-opacity: .45; stroke-width: 1.4; stroke-dasharray: 7 6; }
+.red3d .zona-t { fill: var(--c); font-weight: 700; font-size: 17px; letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
+.red3d .zona-s { fill: var(--t-gris); font-size: 11px; font-weight: 500; opacity: .9; }
+/* cables: azul físico, cian virtual, ámbar WiFi, violeta VLAN 20, rojo caído */
+.red3d .cab { fill: none; stroke-width: 2.4; }
+.red3d .cab-halo { fill: none; stroke-width: 9; opacity: .13; }
+.red3d .fisico { stroke: #3b82f6; } .red3d .virtual { stroke: #06b6d4; } .red3d .inalambrico { stroke: #f59e0b; }
+.red3d .cab.inalambrico { stroke-dasharray: 2 6; stroke-linecap: round; } .red3d .cab.punteado { stroke-dasharray: 9 6; }
+.red3d .vlan20 { stroke: #a855f7; }
+.red3d .cab.caido { stroke: #dc2626; stroke-dasharray: 4 6; } .red3d .cab-halo.caido { stroke: #dc2626; opacity: .18; animation: parpadeo 1s infinite; }
+.red3d .cab.apagado { stroke: #94a3b8; stroke-dasharray: 3 7; opacity: .55; } .red3d .cab-halo.apagado { opacity: .04; }
+@keyframes parpadeo { 50% { opacity: .02; } }
+.red3d .etq-cab rect { fill: var(--t-etq); stroke: var(--t-borde); }
+.red3d .etq-cab text { font-family: var(--mono); font-size: 9.5px; fill: var(--t-gris); }
+/* luces que viajan */
+.red3d .luz circle { fill: #fff; } .red3d .luz .estela { opacity: .22; } .red3d .luz .estela2 { opacity: .5; }
+.red3d .luz.fisico :is(.estela, .estela2) { fill: #60a5fa; } .red3d .luz.virtual :is(.estela, .estela2) { fill: #22d3ee; }
+.red3d .luz.inalambrico :is(.estela, .estela2) { fill: #fbbf24; } .red3d .luz.vlan20 :is(.estela, .estela2) { fill: #c084fc; }
+/* equipos */
+.red3d .disp { cursor: pointer; }
+.red3d .disp .halo { opacity: .5; transition: opacity .3s; }
+.red3d .disp:hover .halo { opacity: 1; }
+.red3d .disp .cuerpo { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); transform-box: fill-box; }
+.red3d .disp:hover .cuerpo { transform: translateY(-4px); }
+.red3d .disp.apagado .cuerpo { filter: grayscale(1) brightness(.95); opacity: .55; }
+.red3d .disp .alarma { fill: none; stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.red3d .disp.critico .alarma { stroke: #dc2626; animation: alarma 1.4s ease-out infinite; }
+.red3d .disp.aviso .alarma { stroke: #f59e0b; animation: alarma 2s ease-out infinite; }
+@keyframes alarma { from { opacity: .9; transform: scale(.6); } to { opacity: 0; transform: scale(1.5); } }
+.red3d .v-mark { fill: #4f46e5; font-size: 8.5px; font-family: var(--mono); letter-spacing: 1px; }
+.red3d .led { animation: led 1.6s ease-in-out infinite; } .red3d .apagado .led { animation: none; opacity: .3; }
+@keyframes led { 50% { opacity: .25; } }
+.red3d .ondas path { fill: none; stroke: #f59e0b; stroke-width: 1.8; animation: ondas 2.2s ease-out infinite; opacity: 0; }
+.red3d .apagado .ondas path { animation: none; }
+@keyframes ondas { 0% { opacity: 0; } 30% { opacity: .9; } 100% { opacity: 0; } }
+/* etiquetas de equipo (encima de cada uno) */
+.red3d .etq { cursor: pointer; }
+.red3d .etq rect.caja { fill: var(--t-etq); stroke: var(--t-borde); filter: drop-shadow(0 4px 8px rgba(15, 23, 42, .12)); transition: stroke .2s; }
+.red3d .etq:hover rect.caja { stroke: #2563eb; stroke-width: 1.6; }
+.red3d .etq.critico rect.caja { stroke: #dc2626; stroke-width: 1.6; } .red3d .etq.aviso rect.caja { stroke: #f59e0b; stroke-width: 1.6; }
+.red3d .etq.apagado { opacity: .65; }
+.red3d .etq .barra-c { fill: var(--c); }
+.red3d .etq .nom { font-size: 11px; font-weight: 700; fill: var(--t-txt); }
+.red3d .etq .ip { font-family: var(--mono); font-size: 9.5px; fill: var(--t-gris); }
+.red3d .etq .pista { fill: #e2e8f0; }
+@media (prefers-reduced-motion: reduce) {
+  .red3d .luz, .red3d .alarma { display: none; } .red3d .led, .red3d .ondas path { animation: none; opacity: 1; }
+}
+/* en la tablet no hay Topología */
+.en-tablet a[data-v="topologia"] { display: none !important; }
+/* vista Red */
+.red-cifras { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.red-cols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 22px; }
+@media (max-width: 1100px) { .red-cols { grid-template-columns: minmax(0, 1fr); } }
+.red-cols h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); }
+.red-cols table tr.apagado td { opacity: .55; }
+.punto-red { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--apagado); }
+.punto-red.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.red-eventos { list-style: none; margin: 0; padding: 0; max-height: 70vh; overflow-y: auto; }
+.red-eventos li { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--borde); font-size: 13px; }
+.red-eventos li code { grid-column: 2; color: var(--suave); font-size: 11.5px; }
+.red-eventos li time { grid-row: 1; grid-column: 3; color: var(--tenue); font-size: 11.5px; white-space: nowrap; }
+.red-eventos .ev-q { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

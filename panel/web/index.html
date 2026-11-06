@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Infraestructura</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2334d399' stroke-width='2'><rect x='3' y='3' width='18' height='7' rx='1.5'/><rect x='3' y='14' width='18' height='7' rx='1.5'/><circle cx='7' cy='6.5' r='.6' fill='%2334d399'/><circle cx='7' cy='17.5' r='.6' fill='%2334d399'/></svg>">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="estilo-nuevo.css">
+<link rel="stylesheet" href="topologia3d.css">
+</head>
+<body>
+<div id="login" hidden>
+  <form id="form-login">
+    <h1>Infraestructura</h1>
+    <input type="password" id="clave" placeholder="Clave del panel" autocomplete="current-password" autofocus>
+    <button>Entrar</button>
+    <p id="login-error"></p>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <aside id="menu">
+    <div class="marca"><img src="logo-nd2tech.png" alt="nd2tech"><span class="txt">Infraestructura</span></div>
+    <nav id="vistas">
+      <a href="#inicio" data-v="inicio" title="Inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/></svg><span class="txt">Inicio</span></a>
+      <a href="#topologia" data-v="topologia" title="Topología"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5v4M12 11.5l-5.5 5.5M12 11.5l5.5 5.5"/></svg><span class="txt">Topología</span></a>
+      <a href="#equipos" data-v="equipos" title="Equipos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><span class="txt">Equipos</span><span class="cuenta" id="n-equipos"></span></a>
+      <a href="#red" data-v="red" title="Red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a14.5 14.5 0 0 1 20 0"/><circle cx="12" cy="19.5" r="1"/></svg><span class="txt">Red</span></a>
+      <a href="#servicios" data-v="servicios" title="Servicios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span class="txt">Servicios</span><span class="cuenta" id="n-servicios"></span></a>
+      <a href="#procedimientos" data-v="procedimientos" title="Procedimientos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2"/><circle cx="5" cy="18" r="1.2"/></svg><span class="txt">Procedimientos</span></a>
+      <a href="#accesos" data-v="accesos" title="Accesos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg><span class="txt">Accesos</span></a>
+      <a href="#alertas" data-v="alertas" title="Alertas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="txt">Alertas</span><span class="cuenta" id="n-alertas-nav"></span></a>
+    </nav>
+    <div class="menu-pie">
+      <span id="actualizado"></span>
+      <button id="salir" title="Cerrar sesión"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span class="txt">Salir</span></button>
+    </div>
+  </aside>
+
+  <div id="contenido">
+  <header>
+    <h1 id="titulo-vista">Inicio</h1>
+    <div id="resumen"></div>
+  </header>
+
+  <main>
+    <section class="vista" id="v-inicio">
+      <div class="dash-kpis" id="kpis"></div>
+      <div class="cab-equipos dash-cab"><h3>Historial</h3><div class="rango" id="rango-dash"></div><span class="ayuda" id="dash-nota"></span></div>
+      <div class="dash-grid">
+        <div class="panel d-ancho"><div class="d-tit"><h3>CPU de cada equipo</h3><span class="ayuda">cuanto más claro, más carga · los huecos son ratos sin datos</span><div class="d-leyenda" id="leyenda-calor"></div></div><div id="d-calor"></div></div>
+        <div class="panel"><div class="d-tit"><h3>Latencia a internet</h3><span class="ayuda">ping al VPS de IONOS</span></div><div id="d-ping" class="d-graf"></div></div>
+        <div class="panel"><div class="d-tit"><h3>Tráfico del VPS</h3><span class="ayuda">acceso desde fuera: NASS y VPN</span></div><div id="d-trafico" class="d-graf"></div></div>
+        <div class="panel"><div class="d-tit"><h3>Capacidad</h3><span class="ayuda">almacenamiento, consumo y PoE</span></div><div id="d-capacidad"></div></div>
+        <div class="panel"><div class="d-tit"><h3>Servicios</h3><span class="ayuda">latencia ahora · disponibilidad 24 h</span></div><div id="d-servicios"></div></div>
+        <div class="panel"><div class="d-tit"><h3>Alertas de Wazuh</h3><span class="ayuda">últimas 24 h, nivel 7 o más</span></div><div id="d-wazuh"></div></div>
+        <div class="panel"><div class="d-tit"><h3>Uso ahora</h3><span class="ayuda">los equipos más cargados</span></div><div id="d-uso"></div></div>
+        <div class="panel"><div class="d-tit"><h3>Consumo del DL380</h3><span class="ayuda">vatios leídos del iLO</span></div><div id="d-watts" class="d-graf"></div></div>
+        <div class="panel"><div class="d-tit"><h3>Switch Cisco 3650</h3></div><div id="d-cisco"></div></div>
+        <div class="panel"><div class="d-tit"><h3>Alertas activas</h3></div><div id="d-alertas"></div></div>
+      </div>
+    </section>
+    <section class="vista panel topo" id="v-topologia" hidden>
+      <div class="cab-equipos"><h2>Topología</h2><span class="ayuda">Pulsa un equipo para ver su detalle · rueda para zoom, arrastra para moverte</span>
+        <div class="zoom"><button id="zoom-menos" title="Alejar">−</button><span id="zoom-nivel">100%</span><button id="zoom-mas" title="Acercar">+</button><button id="zoom-ajustar" title="Ver todo">Ajustar</button></div></div>
+      <div id="topologia"></div>
+    </section>
+    <section class="vista" id="v-equipos" hidden>
+      <div class="cab-equipos">
+        <h2>Equipos</h2>
+        <div class="filtros" id="filtros"></div>
+      </div>
+      <div id="tarjetas"></div>
+      <div id="dockers"></div>
+    </section>
+    <section class="vista panel" id="v-red" hidden>
+      <div class="cab-equipos"><h2>Red</h2><span class="ayuda">Qué se conecta, cuándo se va y si cambia de IP</span></div>
+      <div id="red"></div>
+    </section>
+    <section class="vista" id="v-servicios" hidden>
+      <div class="cab-equipos"><h2>Servicios</h2><span class="ayuda">Todo lo de casa con interfaz web · se comprueba cada minuto · pulsa para abrirlo</span></div>
+      <div id="servicios"></div>
+    </section>
+    <section class="vista" id="v-procedimientos" hidden>
+      <div class="cab-equipos"><h2>Procedimientos</h2><span class="ayuda">Pasos guiados: copia el comando y el panel marca cada paso cuando ve que se ha cumplido</span></div>
+      <div id="procedimientos"></div>
+    </section>
+    <section class="vista panel" id="v-accesos" hidden>
+      <div class="cab-equipos"><h2>Accesos</h2><span class="ayuda">Máquinas con su IP y cómo entrar</span></div>
+      <div id="accesos"></div>
+    </section>
+    <section class="vista panel alertas" id="v-alertas" hidden>
+      <h2>Alertas <span id="n-alertas"></span></h2>
+      <ul id="alertas"></ul>
+    </section>
+  </main>
+  </div>
+
+  <aside id="detalle" hidden>
+    <div class="det-cab">
+      <div>
+        <h2 id="det-nombre"></h2>
+        <div id="det-sub"></div>
+      </div>
+      <button id="cerrar" title="Cerrar">✕</button>
+    </div>
+    <nav id="det-tabs"></nav>
+    <div id="det-cuerpo"></div>
+  </aside>
+  <div id="velo" hidden></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
