@@ -1,0 +1,265 @@
+"""Pruebas sin red. Ejecutar: python3 -m unittest -v test_servidor."""
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import servidor
+
+
+def alerta(nivel, texto):
+    return {"nivel": nivel, "texto": texto}
+
+
+def reporte():
+    return {
+        "recibido": 1000, "cpu": 0,
+        "memoria": {"usada": 0, "total": 100},
+        "discos": [], "servicios": [], "actualizaciones": {},
+        "temperaturas": [],
+    }
+
+
+class AlertasDeTests(unittest.TestCase):
+    def setUp(self):
+        self.reloj = patch.object(servidor.time, "time", return_value=1000)
+        self.reloj.start()
+        self.addCleanup(self.reloj.stop)
+        self.ilo = patch.object(servidor, "ilo", {})
+        self.ilo.start()
+        self.addCleanup(self.ilo.stop)
+        self.nodo = {"id": "ejemplo", "agente": True}
+        self.rep = reporte()
+
+    def evaluar(self):
+        return servidor.alertas_de(self.nodo, self.rep, None, None)
+
+    def test_reporte_sano(self):
+        self.assertEqual(self.evaluar(), [])
+
+    def test_cpu_umbral_estricto(self):
+        for valor, esperado in ((89, []), (90, []), (91, [alerta("aviso", "CPU al 91%")])):
+            with self.subTest(cpu=valor):
+                self.rep["cpu"] = valor
+                self.assertEqual(self.evaluar(), esperado)
+
+    def test_memoria_umbral_estricto(self):
+        for valor, esperado in ((89, []), (90, []), (91, [alerta("aviso", "RAM al 91%")])):
+            with self.subTest(usada=valor):
+                self.rep["memoria"]["usada"] = valor
+                self.assertEqual(self.evaluar(), esperado)
+
+    def test_disco_umbrales_aviso_y_critico(self):
+        for uso, nivel in ((84, None), (85, None), (86, "aviso"), (95, "aviso"), (96, "critico")):
+            with self.subTest(uso=uso):
+                self.rep["discos"] = [{"punto": "/", "usado": uso, "total": 100}]
+                esperado = [alerta(nivel, f"Disco / al {uso}%")] if nivel else []
+                self.assertEqual(self.evaluar(), esperado)
+
+    def test_varios_discos(self):
+        self.rep["discos"] = [
+            {"punto": "/", "usado": 86, "total": 100},
+            {"punto": "/datos", "usado": 96, "total": 100},
+        ]
+        self.assertEqual(self.evaluar(), [alerta("aviso", "Disco / al 86%"),
+                                        alerta("critico", "Disco /datos al 96%")])
+
+    def test_temperatura_umbral_estricto(self):
+        for valor in (84, 85, 86):
+            with self.subTest(c=valor):
+                self.rep["temperaturas"] = [{"sensor": "CPU", "c": valor}]
+                esperado = [alerta("aviso", "Temperatura CPU 86 °C")] if valor > 85 else []
+                self.assertEqual(self.evaluar(), esperado)
+
+    def test_agente_sin_reporte(self):
+        for rep in (None, {}):
+            with self.subTest(rep=rep):
+                self.rep = rep
+                self.assertEqual(self.evaluar(), [alerta("aviso", "Agente sin instalar")])
+
+    def test_antiguedad_limite_y_reporte_caducado(self):
+        self.rep["cpu"] = 99
+        for edad in (servidor.OFFLINE_S - 1, servidor.OFFLINE_S, servidor.OFFLINE_S + 1):
+            with self.subTest(edad=edad):
+                self.rep["recibido"] = 1000 - edad
+                esperado = ([alerta("critico", "Sin datos del agente (caído o apagado)")]
+                            if edad > servidor.OFFLINE_S else [alerta("aviso", "CPU al 99%")])
+                self.assertEqual(self.evaluar(), esperado)
+
+    def test_ping_caido_segun_tipo(self):
+        for tipo, nivel in (("servidor", "critico"), ("iot", "aviso"), ("desconocido", "aviso")):
+            with self.subTest(tipo=tipo):
+                nodo = {"ip": "192.0.2.1", "tipo": tipo}
+                self.assertEqual(servidor.alertas_de(nodo, None, {"ok": False}, None),
+                                 [alerta(nivel, "No responde a ping")])
+
+    def test_ping_sin_alerta(self):
+        for nodo, ping in (
+            ({"ip": "192.0.2.1", "tipo": "servidor"}, {"ok": True}),
+            ({"ip": "192.0.2.1", "tipo": "servidor"}, None),
+            ({"ip": "192.0.2.1", "apagable": True}, {"ok": False}),
+            ({}, {"ok": False}),
+        ):
+            with self.subTest(nodo=nodo, ping=ping):
+                self.assertEqual(servidor.alertas_de(nodo, None, ping, None), [])
+
+    def test_ping_caido_no_sustituye_reporte_del_agente(self):
+        self.assertEqual(servidor.alertas_de(self.nodo, self.rep, {"ok": False}, None), [])
+
+    def test_error_snmp(self):
+        self.assertEqual(servidor.alertas_de({"snmp": True}, None, None, {"error": "sin respuesta"}),
+                         [alerta("aviso", "SNMP: sin respuesta")])
+
+    def test_integra_alertas_ilo_sin_reporte(self):
+        servidor.ilo["ejemplo"] = {"error": "sin respuesta"}
+        self.assertEqual(servidor.alertas_de({"id": "ejemplo", "ilo": True}, None, None, None),
+                         [alerta("aviso", "iLO: sin respuesta")])
+
+    def test_fallo_actual_memoria_total_cero(self):
+        # Caracteriza un fallo existente; no se corrige el servidor en esta tarea.
+        self.rep["memoria"] = {"usada": 0, "total": 0}
+        with self.assertRaises(ZeroDivisionError):
+            self.evaluar()
+
+    def test_fallo_actual_disco_total_cero(self):
+        self.rep["discos"] = [{"punto": "/", "usado": 0, "total": 0}]
+        with self.assertRaises(ZeroDivisionError):
+            self.evaluar()
+
+
+class AlertasIloTests(unittest.TestCase):
+    def setUp(self):
+        self.il = {"salud": "OK", "encendido": "On", "fuentes": [], "ventiladores": [], "temps": []}
+
+    def evaluar(self):
+        resultado = []
+        servidor.alertas_ilo(resultado, self.il)
+        return resultado
+
+    def test_salud_normal_o_desconocida(self):
+        for salud in ("OK", "–"):
+            with self.subTest(salud=salud):
+                self.il["salud"] = salud
+                self.assertEqual(self.evaluar(), [])
+
+    def test_error_termina_sin_exigir_otros_campos(self):
+        resultado = [alerta("info", "previa")]
+        servidor.alertas_ilo(resultado, {"error": "sin respuesta"})
+        self.assertEqual(resultado, [alerta("info", "previa"), alerta("aviso", "iLO: sin respuesta")])
+
+    def test_salud_anomala(self):
+        for salud, nivel in (("Critical", "critico"), ("Warning", "aviso")):
+            with self.subTest(salud=salud):
+                self.il["salud"] = salud
+                self.assertEqual(self.evaluar(), [alerta(nivel, f"Salud del servidor: {salud}")])
+
+    def test_servidor_apagado(self):
+        self.il["encendido"] = "Off"
+        self.assertEqual(self.evaluar(), [alerta("info", "Servidor apagado (la iLO responde)")])
+
+    def test_fuentes(self):
+        for estado, salud in (("Enabled", "OK"), ("Disabled", "OK"), ("Enabled", "Warning")):
+            with self.subTest(estado=estado, salud=salud):
+                self.il["fuentes"] = [{"nombre": "Fuente 1", "estado": estado, "salud": salud}]
+                esperado = [] if (estado, salud) == ("Enabled", "OK") else [
+                    alerta("critico", f"Fuente 1: {salud} ({estado})")]
+                self.assertEqual(self.evaluar(), esperado)
+
+    def test_ventiladores(self):
+        for salud in ("OK", "Warning", "Critical"):
+            with self.subTest(salud=salud):
+                self.il["ventiladores"] = [{"nombre": "Ventilador 1", "salud": salud}]
+                esperado = [] if salud == "OK" else [alerta("critico", f"Ventilador 1: {salud}")]
+                self.assertEqual(self.evaluar(), esperado)
+
+    def test_temperatura_margen_inclusivo_y_sin_limite(self):
+        for c, limite, dispara in ((84, 90, False), (85, 90, True), (90, 90, True),
+                                   (99, None, False), (99, 0, False)):
+            with self.subTest(c=c, limite=limite):
+                self.il["temps"] = [{"sensor": "Entrada", "c": c, "critico": limite}]
+                esperado = [alerta("critico", f"Temperatura Entrada {c} °C (límite {limite} °C)")] if dispara else []
+                self.assertEqual(self.evaluar(), esperado)
+
+
+class NombreClienteTests(unittest.TestCase):
+    def test_nombre_vacio(self):
+        for cliente in ({}, {"name": None}, {"name": ""}, {"name": "   "}):
+            with self.subTest(cliente=cliente):
+                self.assertEqual(servidor.nombre_cliente(cliente), "")
+
+    def test_elimina_sufijo_hexadecimal(self):
+        for nombre in ("Galaxy-Tab-A11 59:06", "  Galaxy-Tab-A11 AB:CD  "):
+            with self.subTest(nombre=nombre):
+                self.assertEqual(servidor.nombre_cliente({"name": nombre}), "Galaxy-Tab-A11")
+
+    def test_descarta_mac_completa(self):
+        for nombre in ("aa:bb:cc:dd:ee:ff", "  AA:BB:CC:DD:EE:FF  "):
+            with self.subTest(nombre=nombre):
+                self.assertEqual(servidor.nombre_cliente({"name": nombre}), "")
+
+    def test_conserva_nombre_y_sufijos_no_mac(self):
+        for nombre in ("Equipo oficina", "Equipo GG:HH", "Equipo ab:cd extra", "Equipoab:cd"):
+            with self.subTest(nombre=nombre):
+                self.assertEqual(servidor.nombre_cliente({"name": f"  {nombre}  "}), nombre)
+
+
+class JsonTests(unittest.TestCase):
+    def setUp(self):
+        temporal = tempfile.TemporaryDirectory()
+        self.addCleanup(temporal.cleanup)
+        parche = patch.object(servidor, "DATOS", temporal.name)
+        parche.start()
+        self.addCleanup(parche.stop)
+        self.fichero = servidor.Json("ejemplo.json", {"defecto": True})
+        self.ruta = Path(self.fichero.ruta)
+
+    def escribir(self, datos, mtime):
+        self.ruta.write_text(json.dumps(datos), encoding="utf-8")
+        os.utime(self.ruta, (mtime, mtime))
+
+    def test_ausente_devuelve_defecto(self):
+        self.assertEqual(self.fichero.get(), {"defecto": True})
+
+    def test_primera_lectura(self):
+        self.escribir({"version": 1}, 1000)
+        self.assertEqual(self.fichero.get(), {"version": 1})
+        self.assertEqual(self.fichero.mtime, 1000)
+
+    def test_mismo_mtime_conserva_cache_sin_abrir(self):
+        self.escribir({"version": 1}, 1000)
+        primero = self.fichero.get()
+        self.escribir({"version": 2}, 1000)
+        with patch("builtins.open", side_effect=AssertionError("No debe releer")):
+            self.assertIs(self.fichero.get(), primero)
+        self.assertEqual(primero, {"version": 1})
+
+    def test_mtime_distinto_recarga_incluso_si_retrocede(self):
+        self.escribir({"version": 1}, 1000)
+        self.fichero.get()
+        for version, mtime in ((2, 2000), (3, 1500)):
+            with self.subTest(mtime=mtime):
+                self.escribir({"version": version}, mtime)
+                self.assertEqual(self.fichero.get(), {"version": version})
+                self.assertEqual(self.fichero.mtime, mtime)
+
+    def test_borrado_y_reaparicion(self):
+        self.escribir({"version": 1}, 1000)
+        self.fichero.get()
+        self.ruta.unlink()
+        self.assertEqual(self.fichero.get(), {"defecto": True})
+        self.escribir({"version": 2}, 2000)
+        self.assertEqual(self.fichero.get(), {"version": 2})
+
+    def test_guardar_y_recargar(self):
+        self.escribir({"version": 1}, 1000)
+        self.fichero.get()
+        self.fichero.guardar({"nombre": "ejemplo español"})
+        os.utime(self.ruta, (2000, 2000))
+        self.assertFalse(Path(str(self.ruta) + ".tmp").exists())
+        self.assertEqual(self.fichero.get(), {"nombre": "ejemplo español"})
+
+
+if __name__ == "__main__":
+    unittest.main()
