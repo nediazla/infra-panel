@@ -6,7 +6,6 @@ Datos en $DATOS (por defecto /datos):
   agentes.json     {nombre: token} de cada agente
   topologia.json   nodos y enlaces (se recarga sola al cambiar)
   ilo.json         {ip: {usuario, clave}} de las iLO de HPE (Redfish)
-  esxi.json        {url, usuario, clave} del ESXi (VMs leídas con govc, solo lectura)
   unifi.key        clave de API (solo lectura) del UniFi: qué equipos van por la WiFi del AP UniFi
   dispositivos.json   registro de todo lo que se ha conectado al AP UniFi (por MAC: nombre, IP, primera/última vez)
   historia.sqlite  métricas para las gráficas
@@ -42,7 +41,6 @@ reportes = {}           # nombre -> último reporte del agente
 pings = {}              # id nodo -> {"ok": bool, "ms": float, "ts": int}
 snmp = {}               # id nodo -> datos SNMP
 ilo = {}                # id nodo -> datos Redfish de la iLO
-esxi = {}               # nombre VM -> estado leído del ESXi
 
 
 # ---------- ficheros con recarga por mtime ----------
@@ -72,7 +70,6 @@ CONFIG = Json("config.json", {})
 AGENTES = Json("agentes.json", {})
 TOPO = Json("topologia.json", {"nodos": [], "enlaces": []})
 ILO_CRED = Json("ilo.json", {})
-ESXI_CRED = Json("esxi.json", {})
 SERVICIOS = Json("servicios.json", {"grupos": []})
 WAZUH = Json("wazuh_resumen.json", None)   # alertas de las últimas 24 h; lo envía el contenedor wazuh cada 5 min
 
@@ -366,45 +363,6 @@ def alertas_ilo(a, il):
             add("critico", f"Temperatura {t['sensor']} {t['c']} °C (límite {t['critico']} °C)")
 
 
-# ---------- VMs del ESXi (govc; la licencia gratuita solo deja leer) ----------
-
-GOVC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin", "govc")
-
-
-def govc(*args):
-    c = ESXI_CRED.get()
-    env = dict(os.environ, HOME="/tmp", GOVC_URL=c["url"], GOVC_USERNAME=c["usuario"], GOVC_PASSWORD=c["clave"], GOVC_INSECURE="1")
-    out = subprocess.run([GOVC, args[0], "-json", *args[1:]], env=env, capture_output=True, text=True, timeout=60)
-    if out.returncode:
-        raise RuntimeError(out.stderr.strip()[:200])
-    return json.loads(out.stdout)
-
-
-def leer_esxi():
-    resumen = govc("host.info")["hostSystems"][0]["summary"]
-    host, qh = resumen["hardware"], resumen.get("quickStats") or {}
-    # uso del propio host ESXi (CPU sobre todos los núcleos, RAM usada) — lo pinta Mirador en la dona del DL380
-    uso_host = {
-        "cpu": round(100 * (qh.get("overallCpuUsage") or 0) / (host["cpuMhz"] * host["numCpuCores"]), 1),
-        "mem": (qh.get("overallMemoryUsage") or 0) * 2**20, "mem_total": host["memorySize"],
-        "nucleos": host["numCpuCores"], "hilos": host.get("numCpuThreads"), "uptime": qh.get("uptime") or 0, "ts": time.time(),
-    }
-    vms = {}
-    for v in govc("vm.info", "-r", "*")["virtualMachines"]:
-        hw, qs, alm = v["config"]["hardware"], v["summary"]["quickStats"], v["summary"]["storage"]
-        on = v["runtime"]["powerState"] == "poweredOn"
-        vms[v["name"]] = {
-            "vmid": v["self"]["value"].removeprefix("vm-") if isinstance(v["self"], dict) else "", "tipo": "VM ESXi",
-            "estado": "running" if on else "stopped", "vcpus": hw["numCPU"],
-            "cpu": round(100 * (qs.get("overallCpuUsage") or 0) / (hw["numCPU"] * host["cpuMhz"]), 1) if on else 0,
-            "mem": (qs.get("guestMemoryUsage") or 0) * 2**20 if on else 0, "mem_total": hw["memoryMB"] * 2**20,
-            "disco_total": (alm.get("committed") or 0) + (alm.get("uncommitted") or 0), "uptime": qs.get("uptimeSeconds") or 0,
-            "so": v["config"].get("guestFullName", ""),
-            "macs": [d["macAddress"].lower() for d in hw["device"] if d.get("macAddress")],
-        }
-    return vms, uso_host
-
-
 # ---------- UniFi: clientes del AP (API de integración, clave en datos/unifi.key) ----------
 UNIFI_URL = "https://192.168.1.132:11443/proxy/network/integration/v1"
 UNIFI_AP = "ap-unifi"   # nodo de la topología del AP
@@ -482,24 +440,6 @@ def bucle_unifi():
         time.sleep(60)
 
 
-def bucle_esxi():
-    while True:
-        if ESXI_CRED.get():
-            try:
-                datos, uso_host = leer_esxi()
-                esxi.clear()
-                esxi.update(datos)
-                esxi["_host"] = uso_host
-                ids = {n["esxi_vm"]: n["id"] for n in TOPO.get()["nodos"] if n.get("esxi_vm")}
-                for nombre, vm in datos.items():
-                    if nombre in ids and vm["estado"] == "running":
-                        guardar_muestra(ids[nombre], cpu=vm["cpu"], mem=100 * vm["mem"] / vm["mem_total"] if vm["mem_total"] else None)
-            except Exception as e:
-                esxi["_error"] = str(e)[:200]
-                esxi.pop("_host", None)   # ESXi apagado o sin respuesta: nada de datos viejos
-        time.sleep(60)
-
-
 # ---------- estado agregado y alertas ----------
 
 def alertas_de(nodo, rep, ping, sn):
@@ -522,9 +462,11 @@ def alertas_de(nodo, rep, ping, sn):
     if rep["cpu"] > 90:
         add("aviso", f"CPU al {rep['cpu']:.0f}%")
     m = rep["memoria"]
-    if m["usada"] / m["total"] > 0.9:
+    if m["total"] > 0 and m["usada"] / m["total"] > 0.9:
         add("aviso", f"RAM al {100 * m['usada'] / m['total']:.0f}%")
     for d in rep["discos"]:
+        if d["total"] <= 0:
+            continue
         uso = 100 * d["usado"] / d["total"]
         if uso > 85:
             add("critico" if uso > 95 else "aviso", f"Disco {d['punto']} al {uso:.0f}%")
@@ -570,9 +512,12 @@ ABRIR_SIN_REDIR = urllib.request.build_opener(SinRedireccion, urllib.request.HTT
 
 def comprobar_servicio(s):
     """Cualquier respuesta HTTP (también 3xx/401/403) = el servicio contesta; 5xx = contesta pero falla."""
+    url = s.get("comprobar") or s.get("url")
+    if not url:
+        return None   # servicio local informativo, sin endpoint accesible desde el panel
     t0 = time.time()
     try:
-        r = ABRIR_SIN_REDIR.open(urllib.request.Request(s.get("comprobar") or s["url"], method="GET"), timeout=6)
+        r = ABRIR_SIN_REDIR.open(urllib.request.Request(url, method="GET"), timeout=6)
         codigo = r.status
     except urllib.error.HTTPError as e:
         codigo = e.code
@@ -589,6 +534,9 @@ def bucle_servicios():
             # si el equipo que lo aloja se apaga a propósito (apagable), el rato apagado no cuenta para la disponibilidad
             apagables = {n["id"] for n in TOPO.get()["nodos"] if n.get("apagable")}
             for s, r in zip(lista, ex.map(comprobar_servicio, lista)):
+                if r is None:
+                    serv_estado.pop(s["id"], None)
+                    continue
                 serv_estado[s["id"]] = r
                 if not r["ok"] and s.get("host") in apagables and not (pings.get(s["host"]) or {}).get("ok"):
                     continue
@@ -716,15 +664,6 @@ def estado():
                 p = next((tabla[m] for m in macs_de(por_id[n["padre"]]) if m in tabla), None)
                 if p:
                     n["enlace"] = p
-    # VMs del ESXi: el nodo lleva "esxi_vm" con el nombre de la VM
-    uso_host = esxi.get("_host")
-    ip_esxi = urlparse((ESXI_CRED.get() or {}).get("url", "")).hostname
-    for n in nodos:
-        vm = esxi.get(n.get("esxi_vm") or "")
-        if vm:
-            n["vm"], n["sin_agente"] = vm, True
-        if uso_host and ip_esxi and n.get("ip") == ip_esxi and time.time() - uso_host["ts"] < 180:
-            n["esxi_host"] = uso_host   # uso del host ESXi (CPU/RAM), datos de menos de 3 min
     resumen = {"total": 0, "ok": 0, "critico": 0, "aviso": 0, "info": 0}
     ahora = time.time()
     for n in nodos:
@@ -902,7 +841,7 @@ def vigilado(f):
 
 if __name__ == "__main__":
     inicializar()
-    for f in (persistir_reportes, bucle_ping, bucle_snmp, bucle_ilo, bucle_esxi, bucle_unifi, bucle_servicios, bucle_resumen, limpiar_historia):
+    for f in (persistir_reportes, bucle_ping, bucle_snmp, bucle_ilo, bucle_unifi, bucle_servicios, bucle_resumen, limpiar_historia):
         threading.Thread(target=vigilado(f), daemon=True).start()
     print(f"panel en :{PUERTO}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", PUERTO), H).serve_forever()

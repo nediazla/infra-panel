@@ -117,16 +117,76 @@ class AlertasDeTests(unittest.TestCase):
         self.assertEqual(servidor.alertas_de({"id": "ejemplo", "ilo": True}, None, None, None),
                          [alerta("aviso", "iLO: sin respuesta")])
 
-    def test_fallo_actual_memoria_total_cero(self):
-        # Caracteriza un fallo existente; no se corrige el servidor en esta tarea.
+    def test_memoria_total_cero(self):
         self.rep["memoria"] = {"usada": 0, "total": 0}
-        with self.assertRaises(ZeroDivisionError):
-            self.evaluar()
+        self.assertEqual(self.evaluar(), [])
 
-    def test_fallo_actual_disco_total_cero(self):
+    def test_disco_total_cero(self):
         self.rep["discos"] = [{"punto": "/", "usado": 0, "total": 0}]
-        with self.assertRaises(ZeroDivisionError):
-            self.evaluar()
+        self.assertEqual(self.evaluar(), [])
+
+
+class EstadoProxmoxTests(unittest.TestCase):
+    def setUp(self):
+        self.topo = {"nodos": [
+            {"id": "dl380", "nombre": "DL380", "tipo": "hipervisor", "ilo": True},
+            {"id": "proxmox1", "nombre": "proxmox1", "tipo": "hipervisor", "apagable": True},
+            {"id": "proxmox2", "nombre": "proxmox2", "tipo": "hipervisor", "apagable": True},
+            {"id": "colibri", "nombre": "colibri", "tipo": "lxc", "padre": "proxmox2",
+             "descripcion": "IA local (API 127.0.0.1:8000)"},
+        ]}
+        self.reps = {n: reporte() for n in ("dl380", "proxmox2")}
+        for nombre, vmid, tipo, host in (("unifi", 100, "qemu", "dl380"),
+                                        ("colibri", 124, "lxc", "proxmox2")):
+            self.reps[host]["proxmox"] = {"vms": [{"nombre": nombre, "vmid": vmid, "tipo": tipo,
+                "macs": [], "estado": "running", "arranque": True, "cpu": 0}]}
+        for objeto, atributo, valor in (
+            (servidor.TOPO, "get", lambda: self.topo),
+            (servidor.SERVICIOS, "get", lambda: {"grupos": []}),
+            (servidor.WAZUH, "get", lambda: None),
+            (servidor.time, "time", lambda: 1000),
+            (servidor, "reportes", self.reps), (servidor, "pings", {}),
+            (servidor, "snmp", {}), (servidor, "ilo", {}),
+        ):
+            parche = patch.object(objeto, atributo, valor)
+            parche.start()
+            self.addCleanup(parche.stop)
+
+    def test_invitados_cuelgan_del_host_que_reporta(self):
+        nodos = {n["id"]: n for n in servidor.estado()["nodos"]}
+        self.assertEqual(nodos["dl380/vm100"]["padre"], "dl380")
+        self.assertEqual(nodos["dl380/vm100"]["tipo"], "vm")
+        self.assertEqual(nodos["colibri"]["padre"], "proxmox2")
+        self.assertEqual(nodos["colibri"]["tipo"], "lxc")
+        self.assertEqual(nodos["colibri"]["vm"]["vmid"], 124)
+        self.assertEqual(nodos["colibri"]["descripcion"], "IA local (API 127.0.0.1:8000)")
+        self.assertFalse(any(n.get("padre") == "proxmox1" for n in nodos.values()))
+        self.assertNotIn("web", nodos["colibri"])
+
+    def test_host_sin_invitados_y_sin_reporte(self):
+        self.reps.clear()
+        self.assertEqual(len(servidor.estado()["nodos"]), 4)
+
+    def test_ilo_se_conserva_en_el_host_proxmox(self):
+        servidor.ilo["dl380"] = {"error": "sin respuesta"}
+        host = next(n for n in servidor.estado()["nodos"] if n["id"] == "dl380")
+        self.assertEqual(host["ilo_datos"], {"error": "sin respuesta"})
+
+
+class ServiciosLocalesTests(unittest.TestCase):
+    def test_sin_url_no_intenta_http(self):
+        with patch.object(servidor.ABRIR_SIN_REDIR, "open") as abrir:
+            for url in (None, ""):
+                self.assertIsNone(servidor.comprobar_servicio({"nombre": "IA local", "url": url}))
+            self.assertIsNone(servidor.comprobar_servicio({"nombre": "IA local"}))
+            abrir.assert_not_called()
+
+    def test_comprobacion_independiente_del_enlace_publico(self):
+        with patch.object(servidor.ABRIR_SIN_REDIR, "open") as abrir:
+            abrir.return_value.status = 200
+            resultado = servidor.comprobar_servicio({"comprobar": "http://example.test/health"})
+            self.assertTrue(resultado["ok"])
+            self.assertEqual(abrir.call_args.args[0].full_url, "http://example.test/health")
 
 
 class AlertasIloTests(unittest.TestCase):
