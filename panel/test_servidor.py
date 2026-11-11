@@ -148,7 +148,6 @@ class EstadoProxmoxTests(unittest.TestCase):
     def setUp(self):
         self.topo = {"nodos": [
             {"id": "dl380", "nombre": "DL380", "tipo": "hipervisor", "ilo": True},
-            {"id": "proxmox1", "nombre": "proxmox1", "tipo": "hipervisor", "apagable": True},
             {"id": "proxmox2", "nombre": "proxmox2", "tipo": "hipervisor", "apagable": True},
             {"id": "colibri", "nombre": "colibri", "tipo": "lxc", "padre": "proxmox2",
              "descripcion": "IA local (API 127.0.0.1:8000)"},
@@ -178,12 +177,17 @@ class EstadoProxmoxTests(unittest.TestCase):
         self.assertEqual(nodos["colibri"]["tipo"], "lxc")
         self.assertEqual(nodos["colibri"]["vm"]["vmid"], 124)
         self.assertEqual(nodos["colibri"]["descripcion"], "IA local (API 127.0.0.1:8000)")
-        self.assertFalse(any(n.get("padre") == "proxmox1" for n in nodos.values()))
         self.assertNotIn("web", nodos["colibri"])
+
+    def test_solo_dos_hosts_en_el_estado_y_resumen(self):
+        estado = servidor.estado()
+        hosts = {n["id"] for n in estado["nodos"] if n["tipo"] == "hipervisor"}
+        self.assertEqual(hosts, {"dl380", "proxmox2"})
+        self.assertEqual(estado["resumen"]["total"], 4)  # dos hosts y dos invitados
 
     def test_host_sin_invitados_y_sin_reporte(self):
         self.reps.clear()
-        self.assertEqual(len(servidor.estado()["nodos"]), 4)
+        self.assertEqual(len(servidor.estado()["nodos"]), 3)
 
     def test_ilo_se_conserva_en_el_host_proxmox(self):
         servidor.ilo["dl380"] = {"error": "sin respuesta"}

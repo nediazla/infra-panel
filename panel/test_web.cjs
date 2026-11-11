@@ -31,9 +31,8 @@ contexto.ESTADO.nodos = [
   { id: 'dl380', nombre: 'DL380', tipo: 'hipervisor', reporte: { proxmox: {
     almacenamiento: [{ nombre: 'local-lvm', usado: 25, total: 100 }],
   } } },
-  { id: 'proxmox1', nombre: 'proxmox1', tipo: 'hipervisor' },
-  { id: 'otro-host', nombre: 'Otro host', tipo: 'hipervisor' },
-  { id: 'colibri', nombre: 'colibri', tipo: 'lxc', padre: 'otro-host' },
+  { id: 'proxmox2', nombre: 'proxmox2', tipo: 'hipervisor' },
+  { id: 'colibri', nombre: 'colibri', tipo: 'lxc', padre: 'proxmox2' },
 ];
 contexto.ESTADO.servicios = [{ nombre: 'Local', servicios: [local] }];
 vm.runInContext('pintarServicios(); pintarEstadoServicios(); pintarCapacidad()', contexto);
@@ -45,8 +44,8 @@ for (const selector of ['#servicios', '#d-servicios']) {
 }
 const capacidad = elementos['#d-capacidad'].innerHTML;
 assert.match(capacidad, /DL380 · VMs y LXC/);
-assert.match(capacidad, /proxmox1 · VMs y LXC/);
-assert.match(capacidad, /Otro host · VMs y LXC/);
+assert.match(capacidad, /proxmox2 · VMs y LXC/);
+assert.equal((capacidad.match(/class="m-et">[^<]* · VMs y LXC/g) || []).length, 2);
 assert.doesNotMatch(capacidad, /colibri · VMs|undefined|NaN/);
 // El enlace público sigue disponible en los servicios que sí tienen URL.
 local.url = 'https://example.test/';

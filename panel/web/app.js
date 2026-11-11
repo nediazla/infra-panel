@@ -932,12 +932,9 @@ function copiar(texto, boton) {
   t.remove();
   setTimeout(() => (boton.textContent = "Copiar"), 1200);
 }
-// Comandos de los portátiles, ejecutados desde work.
+// Comandos del portátil Proxmox, ejecutados desde work.
 const COMANDOS_HOST = [
-  ["Proxmox (portátiles)", [
-    ["~/infra-panel/proxmox.sh proxmox1 estado", "Encendido o apagado (por ping)"],
-    ["~/infra-panel/proxmox.sh proxmox1 apagar", "Apagado ordenado de sus invitados actuales y del host"],
-    ["~/infra-panel/proxmox.sh proxmox1 encender", "Encender por Wake-on-LAN desde work"],
+  ["Proxmox (portátil)", [
     ["~/infra-panel/proxmox.sh proxmox2 estado", "Encendido o apagado (por ping)"],
     ["~/infra-panel/proxmox.sh proxmox2 apagar --si", "Apagado ordenado de sus invitados actuales y del host"],
     ["~/infra-panel/proxmox.sh proxmox2 encender", "Encender por Wake-on-LAN desde work"],

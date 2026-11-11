@@ -1,4 +1,4 @@
-# OBSOLETO: el panel vive en el LXC 110 de proxmox1 (http://192.168.1.150:8095). Aquí solo queda el reenvío panel-reenvio.
+# OBSOLETO: el panel vive en el LXC 110 de dl380 (http://192.168.1.150:8095). Aquí solo queda el reenvío panel-reenvio.
 name: infra-panel
 services:
   panel:
