@@ -1,6 +1,8 @@
 """Pruebas sin red. Ejecutar: python3 -m unittest -v test_servidor."""
 import json
 import os
+import shutil
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -124,6 +126,22 @@ class AlertasDeTests(unittest.TestCase):
     def test_disco_total_cero(self):
         self.rep["discos"] = [{"punto": "/", "usado": 0, "total": 0}]
         self.assertEqual(self.evaluar(), [])
+
+    def test_totales_cero_no_ocultan_otras_alertas(self):
+        self.rep["memoria"] = {"usada": 10, "total": 0}
+        self.rep["discos"] = [{"punto": "/vacio", "usado": 10, "total": 0},
+                              {"punto": "/datos", "usado": 96, "total": 100}]
+        self.rep["cpu"] = 99
+        self.assertEqual(self.evaluar(), [alerta("aviso", "CPU al 99%"),
+                                        alerta("critico", "Disco /datos al 96%")])
+
+
+class VistasWebTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "Node no está instalado")
+    def test_render_local_hosts_y_ruta_retirada(self):
+        resultado = subprocess.run(["node", str(Path(__file__).with_name("test_web.cjs"))],
+                                   capture_output=True, text=True, timeout=15)
+        self.assertEqual(resultado.returncode, 0, resultado.stdout + resultado.stderr)
 
 
 class EstadoProxmoxTests(unittest.TestCase):

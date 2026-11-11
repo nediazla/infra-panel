@@ -684,7 +684,7 @@ function vistaResumen(n) {
   let html = `<div class="rejilla-info">${d.join("")}</div>`;
   if (n.agente && !r) html += notaAgente(n);
   if ((n.tipo === "switch" || n.tipo === "router") && (!n.snmp || n.snmp.error)) html += notaSnmp(n);
-  if ((!n.sin_agente || n.esxi_vm) && !VIRT.has(n.tipo)) {
+  if (!n.sin_agente && !VIRT.has(n.tipo)) {
     html += `<div class="barra-herr"><h2>Historial</h2><div class="rango">${[[1, "1 h"], [6, "6 h"], [24, "24 h"], [168, "7 días"], [720, "30 días"]]
       .map(([h, t]) => `<button data-h="${h}" class="${h === horas ? "activo" : ""}">${t}</button>`).join("")}</div></div><div class="graficas" id="graficas"></div>`;
   }
@@ -932,41 +932,19 @@ function copiar(texto, boton) {
   t.remove();
   setTimeout(() => (boton.textContent = "Copiar"), 1200);
 }
-// comandos del lab LPI (se ejecutan en work); un filtro vale como nombre o prefijo: lpic1, lpic2, lpic2-srv…
-const COMANDOS_LAB = [
-  ["Antes de la clase", [
-    ["~/lab-lpi/lab.sh limpiar lpic1", "LPIC-1: vuelve deb, rpm y suse al snapshot «limpio» y las enciende"],
-    ["~/lab-lpi/lab.sh limpiar lpic2", "LPIC-2: vuelve servidor y clientes a «limpio» y los enciende"],
-    ["~/lab-lpi/lab.sh limpiar", "Todo el lab a «limpio»"],
-  ]],
-  ["Encender y apagar VMs", [
-    ["~/lab-lpi/lab.sh estado", "Qué VMs están encendidas"],
-    ["~/lab-lpi/lab.sh encender lpic1", "Encender las tres de LPIC-1"],
-    ["~/lab-lpi/lab.sh encender lpic2", "Encender servidor y clientes de LPIC-2"],
-    ["~/lab-lpi/lab.sh encender lpic1-rpm", "Encender una sola VM"],
-    ["~/lab-lpi/lab.sh apagar", "Apagado ordenado de todas (o pon un grupo/VM detrás)"],
-  ]],
-  ["Mantenimiento", [
-    ["~/lab-lpi/lab.sh snapshot", "Rehace «limpio» con el estado actual (tras cambiar la base del lab)"],
-    ["~/lab-lpi/crear-vm.sh NOMBRE debian-13 NUM IP_LAN IP_LAB", "VM nueva desde imagen cloud (base: debian-13, alma-10, leap-16; «-» si no lleva esa red)"],
-  ]],
-  ["Servidor DL380 (también en la tablet → Equipo)", [
-    ["~/lab-lpi/dl380.sh estado", "Encendido o apagado (según la iLO)"],
-    ["~/lab-lpi/dl380.sh encender", "Encender (ESXi tarda ~5 min); las VMs no arrancan solas"],
-    ["~/lab-lpi/dl380.sh apagar", "Apagado ordenado: VMs y luego ESXi"],
-    ["~/lab-lpi/dl380.sh forzar", "Corte inmediato, solo si está colgado"],
-  ]],
+// Comandos de los portátiles, ejecutados desde work.
+const COMANDOS_HOST = [
   ["Proxmox (portátiles)", [
     ["~/infra-panel/proxmox.sh proxmox1 estado", "Encendido o apagado (por ping)"],
-    ["~/infra-panel/proxmox.sh proxmox1 apagar", "Apagado ordenado: pi-hole, nd2tech y luego el host"],
+    ["~/infra-panel/proxmox.sh proxmox1 apagar", "Apagado ordenado de sus invitados actuales y del host"],
     ["~/infra-panel/proxmox.sh proxmox1 encender", "Encender por Wake-on-LAN desde work"],
     ["~/infra-panel/proxmox.sh proxmox2 estado", "Encendido o apagado (por ping)"],
-    ["~/infra-panel/proxmox.sh proxmox2 apagar --si", "Apagado ordenado: unifi, vpn, rhel-lab y el host — ¡te quedas sin VPN!"],
+    ["~/infra-panel/proxmox.sh proxmox2 apagar --si", "Apagado ordenado de sus invitados actuales y del host"],
     ["~/infra-panel/proxmox.sh proxmox2 encender", "Encender por Wake-on-LAN desde work"],
   ]],
 ];
-function comandosLab() {
-  return `<div class="comandos">${COMANDOS_LAB.map(([t, cmds]) => `<div class="bloque-cmd"><h3>${esc(t)}</h3>${cmds.map(([c, d]) =>
+function comandosHost() {
+  return `<div class="comandos">${COMANDOS_HOST.map(([t, cmds]) => `<div class="bloque-cmd"><h3>${esc(t)}</h3>${cmds.map(([c, d]) =>
     `<div class="cmd"><code>${esc(c)}</code><button class="copiar" data-copiar="${esc(c)}">Copiar</button><span class="ayuda">${esc(d)}</span></div>`).join("")}</div>`).join("")}</div>`;
 }
 
@@ -988,9 +966,8 @@ function pintarAccesos() {
       { t: "IP", f: (n) => `<span class="mono">${esc(n.ip || n.reporte?.ips?.[0]?.ip?.split("/")[0] || "")}${n.ip_extra ? ` · ${esc(n.ip_extra)}` : ""}</span>` },
       { t: "Red", f: (n) => esc(red(n)) },
       { t: "Acceso", f: (n) => `<code>${esc(n.ssh)}</code> <button class="copiar" data-copiar="${esc(n.ssh)}">Copiar</button>${n.via ? ` <span class="ayuda">${esc(n.via)}</span>` : ""}${n.web ? ` · <a href="${esc(n.web)}" target="_blank" rel="noopener">web</a>` : ""}` },
-    ], lista.sort((a, b) => a.nombre.localeCompare(b.nombre))) + (g === "Lab LPI" ? comandosLab() : "")).join("") +
-    `<div class="nota">Los alias <code>ssh &lt;nombre&gt;</code> están en <code>~/.ssh/config</code> de <b>work</b> (las VMs de la red LAB entran saltando por lpic2-srv; desde dentro de lpic2-srv: <code>ssh cli-deb</code>, <code>ssh cli-rpm</code>).
-Lab LPI: usuario <code>xnoxos</code> con tu llave SSH; en la consola del ESXi la clave es <code>lpi2026</code>.</div>`;
+    ], lista.sort((a, b) => a.nombre.localeCompare(b.nombre))) + (g === "Infraestructura" ? comandosHost() : "")).join("") +
+    `<div class="nota">Los alias <code>ssh &lt;nombre&gt;</code> están en <code>~/.ssh/config</code> de <b>work</b>.</div>`;
   $("#accesos").querySelectorAll("[data-copiar]").forEach((b) => b.addEventListener("click", () => copiar(b.dataset.copiar, b)));
   $("#accesos").querySelectorAll("[data-abrir]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); abrir(a.dataset.abrir); }));
 }
@@ -1043,7 +1020,7 @@ if (EN_TABLET) document.documentElement.classList.add("en-tablet");
 function vistaActual() {
   const v = location.hash.slice(1);
   if (EN_TABLET && v === "topologia") return "inicio";
-  return ["inicio", "topologia", "equipos", "red", "servicios", "procedimientos", "accesos", "alertas"].includes(v) ? v : "inicio";
+  return ["inicio", "topologia", "equipos", "red", "servicios", "accesos", "alertas"].includes(v) ? v : "inicio";
 }
 // anima la entrada de una zona solo al llegar a ella (no en cada refresco de 5 s)
 function animarEntrada(el) {
@@ -1062,7 +1039,6 @@ function mostrarVista() {
     animarEntrada($("#v-" + v));
     $("#titulo-vista").textContent = $(`#vistas a[data-v="${v}"] .txt`).textContent;
     if (v === "inicio") { if (PANORAMA) requestAnimationFrame(pintarGraficasInicio); ultPanorama = 0; }
-    if (v === "procedimientos" && ESTADO) requestAnimationFrame(() => pintarProcedimientos(true));
     if (v === "red") cargarRed(true);
   }
   document.querySelectorAll(".vista").forEach((el) => (el.hidden = el.id !== "v-" + v));
@@ -1088,7 +1064,7 @@ function pintarContadores() {
 // ---------- servicios ----------
 function saludServicio(s) {
   const e = s.estado;
-  if (!e) return ["apagado", "Comprobando…"];
+  if (!e) return ["apagado", s.comprobar || s.url ? "Comprobando…" : "Sin comprobación HTTP"];
   if (e.ok) return ["ok", "En marcha"];
   if (e.codigo) return ["aviso", `Error ${e.codigo}`];
   if (s.salud_host === "apagado") return ["apagado", "Equipo apagado"];
@@ -1102,14 +1078,14 @@ function pintarServicios() {
       const [sal, texto] = saludServicio(s), e = s.estado;
       const detalle = e?.ok ? `${e.ms} ms` : e?.error ? esc(e.error) : "";
       const u = SVHIST?.uptime?.[s.id];
-      return `<a class="tarjeta servicio ${sal}" href="${esc(s.url)}" target="_blank" rel="noopener">
+      return `<${s.url ? "a" : "div"} class="tarjeta servicio ${sal}"${s.url ? ` href="${esc(s.url)}" target="_blank" rel="noopener"` : ""}>
         <div class="t-cab">${icono(s.icono)}
           <div style="min-width:0"><div class="t-nombre">${esc(s.nombre)}</div><div class="t-sub">${esc(s.desc || "")}</div></div>
           <span class="estado"><span class="punto" style="background:${COLOR[sal]}"></span>${texto}</span>
         </div>
         <div class="sv-pie"><span class="ins">${esc(nombreHost(s.host))}</span>${detalle ? `<span class="ins">${detalle}</span>` : ""}${u?.h24 != null ? `<span class="ins" title="7 días: ${u.d7} %">24 h: ${u.h24.toFixed(u.h24 >= 99.95 ? 0 : 1)} %</span>` : ""}
-          <span class="sv-url mono">${esc(s.url.replace(/^https?:\/\//, ""))}</span><span class="sv-abrir">Abrir ↗</span></div>
-      </a>`;
+          <span class="sv-url mono">${esc((s.url || "").replace(/^https?:\/\//, ""))}</span>${s.url ? '<span class="sv-abrir">Abrir ↗</span>' : ""}</div>
+      </${s.url ? "a" : "div"}>`;
     }).join("")}</div>`).join("");
 }
 
@@ -1164,7 +1140,7 @@ function pintarInicio() {
   const r = ESTADO.resumen;
   const servs = (ESTADO.servicios || []).flatMap((g) => g.servicios);
   const sOk = servs.filter((s) => saludServicio(s)[0] === "ok").length;
-  const vms = reps.flatMap((x) => x.proxmox?.vms || []).concat(nodos.filter((n) => n.esxi_vm && n.vm).map((n) => n.vm));
+  const vms = reps.flatMap((x) => x.proxmox?.vms || []);
   const dk = reps.flatMap((x) => x.docker || []);
   const act = reps.map((x) => x.actualizaciones).filter(Boolean);
   const pend = act.reduce((a, x) => a + (x.pendientes || 0), 0), seg = act.reduce((a, x) => a + (x.seguridad || 0), 0);
@@ -1176,7 +1152,7 @@ function pintarInicio() {
       r.critico ? "critico" : r.aviso ? "aviso" : "ok", "alertas", sparkline(serieResumen((r) => r.critico + r.aviso), { color: "var(--critico)" })),
     kpi("sv", "Servicios", sOk, servs.length, sOk < servs.length ? `${servs.length - sOk} sin responder` : "todos responden",
       servs.some((s) => saludServicio(s)[0] === "critico") ? "critico" : "", "servicios", sparkline(serieResumen((r) => r.sv_ok), { color: "var(--acento)" })),
-    kpi("vm", "VMs y LXC", vms.filter((v) => v.estado === "running").length, vms.length, "encendidas (Proxmox + ESXi)", "", "equipos"),
+    kpi("vm", "VMs y LXC", vms.filter((v) => v.estado === "running").length, vms.length, "encendidas (Proxmox)", "", "equipos"),
     kpi("dk", "Contenedores", dk.filter((c) => c.estado === "running").length, dk.length, "Docker en marcha", "", "equipos"),
     kpi("up", "Actualizaciones", pend, null, [seg && `${seg} de seguridad`, reinicio && `${reinicio} esperan reinicio`].filter(Boolean).join(" · ") || "pendientes en total",
       seg ? "aviso" : "", "equipos"),
@@ -1327,142 +1303,6 @@ function grafLinea(cont, P, host, series, fmt, vacio) {
 let redimension;
 window.addEventListener("resize", () => { clearTimeout(redimension); redimension = setTimeout(() => vistaActual() === "inicio" && pintarGraficasInicio(), 150); });
 
-// ---------- procedimientos: asistentes por pasos (adaptado del Stepper de nxui, MIT) ----------
-// No ejecutan nada: dan el comando para copiar y marcan cada paso solos cuando el panel ve que se ha cumplido.
-const leer = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
-const escribir = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-const nodo = (id) => ESTADO.nodos.find((n) => n.id === id);
-const vmsLab = (g) => ESTADO.nodos.filter((n) => n.esxi_vm && (g === "todo" || n.id.startsWith(g + "-")));
-const vmEncendida = (n) => n.vm?.estado === "running";
-// las VMs de la red LAB (10.10.10.x) no se ven desde el panel: basta con que estén encendidas
-const vmResponde = (n) => ((n.ip || "").startsWith("10.10.10.") ? vmEncendida(n) : !!n.ping?.ok);
-const GRUPOS_LAB = { lpic1: "LPIC-1", lpic2: "LPIC-2", todo: "Todo el lab" };
-let procSel = leer("proc.sel", "preparar"), grupoLab = leer("proc.grupo", "lpic1"), modoLab = leer("proc.modo", "limpiar");
-const pasoDe = (p) => +leer("proc.paso." + p, "0");
-
-const iloTexto = () => {
-  const il = nodo("dl380")?.ilo_datos;
-  if (!il) return "Sin datos del iLO";
-  return il.encendido === "On" ? `iLO: <b>encendido</b> · ${il.watts} W · entrada ${il.entrada} °C` : "iLO: <b>apagado</b>";
-};
-function listaVMs(g, prueba, textoOk, textoNo) {
-  const vms = vmsLab(g);
-  if (!nodo("esxi-dl380")?.ping?.ok) return '<div class="st-lista vacia">ESXi no responde: todavía no se ve ninguna VM</div>';
-  return `<div class="st-lista">${vms.map((n) => {
-    const ok = prueba(n);
-    return `<div class="st-vm ${ok ? "ok" : ""}"><span class="punto" style="background:${ok ? COLOR.ok : COLOR.apagado}"></span>
-      <b>${esc(n.nombre)}</b><span class="mono">${esc(n.ip || "")}</span><span>${ok ? textoOk : textoNo}</span></div>`;
-  }).join("")}</div>`;
-}
-const elegir = (clave, opciones, actual) =>
-  `<div class="st-elegir" data-clave="${clave}">${Object.entries(opciones).map(([k, t]) => `<button data-v="${k}" class="${k === actual ? "activo" : ""}">${t}</button>`).join("")}</div>`;
-
-const PROCEDIMIENTOS = {
-  preparar: {
-    titulo: "Preparar la clase",
-    pasos: [
-      { t: "Encender el servidor", d: "Enciende el DL380 desde su iLO. Las VMs no arrancan solas.",
-        cmd: () => "~/lab-lpi/dl380.sh encender", ok: () => nodo("dl380")?.ilo_datos?.encendido === "On", estado: iloTexto },
-      { t: "Esperar a ESXi", d: "El servidor tarda unos 4–6 minutos en pasar la comprobación de arranque y cargar ESXi. No hay que hacer nada.",
-        ok: () => !!nodo("esxi-dl380")?.ping?.ok,
-        estado: () => (nodo("esxi-dl380")?.ping?.ok ? "ESXi <b>responde</b> en 192.168.1.235" : '<div class="st-espera"><span></span></div>ESXi aún no responde…') },
-      { t: "Encender las VMs", d: "Elige el curso y si quieres las VMs tal cual o recién restauradas al snapshot «limpio».",
-        extra: () => elegir("grupo", GRUPOS_LAB, grupoLab) + elegir("modo", { limpiar: "Limpias (snapshot «limpio»)", encender: "Tal cual" }, modoLab),
-        cmd: () => `~/lab-lpi/lab.sh ${modoLab}${grupoLab === "todo" ? "" : " " + grupoLab}`,
-        ok: () => vmsLab(grupoLab).length > 0 && vmsLab(grupoLab).every(vmEncendida),
-        estado: () => listaVMs(grupoLab, vmEncendida, "encendida", "apagada") },
-      { t: "Comprobar la red", d: "Cada VM tiene que responder en su IP (las de la red LAB se ven a través de lpic2-srv).",
-        ok: () => vmsLab(grupoLab).length > 0 && vmsLab(grupoLab).every(vmResponde),
-        estado: () => listaVMs(grupoLab, vmResponde, "responde", "aún no responde") },
-      { t: "Lista", final: true, d: "Todo listo para empezar la clase. Para entrar a cada VM:",
-        estado: () => `<div class="st-lista">${vmsLab(grupoLab).map((n) =>
-          `<div class="st-vm ok"><span class="punto" style="background:${COLOR.ok}"></span><b>${esc(n.nombre)}</b><code>${esc(n.ssh || "ssh " + n.id)}</code><button class="copiar" data-copiar="${esc(n.ssh || "ssh " + n.id)}">Copiar</button></div>`).join("")}</div>` },
-    ],
-  },
-  terminar: {
-    titulo: "Terminar la clase",
-    pasos: [
-      { t: "Apagar las VMs", d: "Apagado ordenado de todas las VMs del lab (el paso siguiente también las apaga si se te olvida).",
-        cmd: () => "~/lab-lpi/lab.sh apagar",
-        ok: () => !nodo("esxi-dl380")?.ping?.ok || vmsLab("todo").every((n) => !vmEncendida(n)),
-        estado: () => listaVMs("todo", (n) => !vmEncendida(n), "apagada", "encendida") },
-      { t: "Apagar el servidor", d: "Apaga ESXi de forma ordenada y después el DL380.",
-        cmd: () => "~/lab-lpi/dl380.sh apagar", ok: () => nodo("dl380")?.ilo_datos?.encendido === "Off", estado: iloTexto },
-      { t: "Apagado", final: true, d: "El DL380 está apagado y ya no consume. Hasta la próxima clase.", estado: iloTexto },
-    ],
-  },
-};
-
-let autoAvance = null;
-function irAPaso(p, i, dir) {
-  const total = PROCEDIMIENTOS[p].pasos.length;
-  i = Math.max(0, Math.min(total - 1, i));
-  escribir("proc.paso." + p, i);
-  pintarProcedimientos(true, dir ?? 0);
-}
-function pintarProcedimientos(forzar = false, dir = 0) {
-  const cont = $("#procedimientos");
-  const proc = PROCEDIMIENTOS[procSel], actual = pasoDe(procSel), paso = proc.pasos[actual];
-  const firma = `${procSel}:${actual}:${grupoLab}:${modoLab}`;
-  const hecho = (j) => j < actual || (!proc.pasos[j].final && j === actual && proc.pasos[j].ok?.());
-  if (forzar || cont.dataset.firma !== firma) {
-    const alturaAntes = cont.querySelector(".st-panel")?.offsetHeight;
-    cont.dataset.firma = firma;
-    cont.innerHTML = `
-      <div class="filtros proc-tabs">${Object.entries(PROCEDIMIENTOS).map(([k, v]) => `<button data-p="${k}" class="${k === procSel ? "activo" : ""}">${v.titulo}</button>`).join("")}</div>
-      <div class="stepper">
-        <div class="st-indicador"><div class="st-ficha"></div>${proc.pasos.map((s, j) => `
-          <button class="st-paso ${j === actual ? "actual" : ""}" data-i="${j}">
-            <span class="st-num">${j + 1}<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="st-tit">${s.t}</span>
-          </button>${j < proc.pasos.length - 1 ? '<span class="st-linea"></span>' : ""}`).join("")}</div>
-        <div class="st-panel"><div class="st-contenido">
-          <div class="st-cab"><span class="st-cuenta">Paso ${actual + 1} de ${proc.pasos.length}</span><h3>${paso.t}</h3></div>
-          <p class="ayuda">${paso.d}</p>
-          ${paso.extra ? paso.extra() : ""}
-          ${paso.cmd ? `<div class="st-cmd"><span class="ayuda">En work:</span><code>${esc(paso.cmd())}</code><button class="copiar" data-copiar="${esc(paso.cmd())}">Copiar</button></div>` : ""}
-          <div class="st-estado"></div>
-        </div></div>
-        <div class="st-botones">
-          <button class="st-atras" ${actual === 0 ? "disabled" : ""}>Atrás</button>
-          <span class="st-aviso"></span>
-          <button class="st-seguir">${paso.final ? "Empezar de nuevo" : "Continuar"}</button>
-        </div>
-      </div>`;
-    cont.querySelectorAll(".proc-tabs button").forEach((b) => b.addEventListener("click", () => { procSel = b.dataset.p; escribir("proc.sel", procSel); pintarProcedimientos(true); }));
-    cont.querySelectorAll(".st-paso").forEach((b) => b.addEventListener("click", () => irAPaso(procSel, +b.dataset.i, Math.sign(+b.dataset.i - actual))));
-    cont.querySelector(".st-atras").addEventListener("click", () => irAPaso(procSel, actual - 1, -1));
-    cont.querySelector(".st-seguir").addEventListener("click", () => irAPaso(procSel, paso.final ? 0 : actual + 1, paso.final ? -1 : 1));
-    cont.querySelectorAll(".st-elegir button").forEach((b) => b.addEventListener("click", () => {
-      const clave = b.parentElement.dataset.clave;
-      if (clave === "grupo") { grupoLab = b.dataset.v; escribir("proc.grupo", grupoLab); }
-      else { modoLab = b.dataset.v; escribir("proc.modo", modoLab); }
-      pintarProcedimientos(true);
-    }));
-    cont.querySelectorAll("[data-copiar]").forEach((b) => b.addEventListener("click", () => copiar(b.dataset.copiar, b)));
-    // animaciones: la ficha se desliza al paso actual, el contenido entra desde el lado y el panel ajusta su altura
-    const ficha = cont.querySelector(".st-ficha"), btn = cont.querySelector(".st-paso.actual");
-    const panel = cont.querySelector(".st-panel");
-    if (window.gsap && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const previa = cont._ficha;
-      gsap.fromTo(ficha, { x: previa?.x ?? btn.offsetLeft, width: previa?.w ?? btn.offsetWidth },
-        { x: btn.offsetLeft, width: btn.offsetWidth, duration: 0.45, ease: "power3.out" });
-      if (dir) gsap.from(cont.querySelector(".st-contenido"), { x: dir * 40, opacity: 0, duration: 0.35, ease: "power2.out" });
-      if (alturaAntes) gsap.from(panel, { height: alturaAntes, duration: 0.35, ease: "power2.out", clearProps: "height" });
-    } else Object.assign(ficha.style, { transform: `translateX(${btn.offsetLeft}px)`, width: btn.offsetWidth + "px" });
-    cont._ficha = { x: btn.offsetLeft, w: btn.offsetWidth };
-  }
-  // lo que cambia en cada refresco: estado del paso, checks y botón de seguir
-  cont.querySelector(".st-estado").innerHTML = paso.estado ? paso.estado() : "";
-  cont.querySelectorAll(".st-estado [data-copiar]").forEach((b) => b.addEventListener("click", () => copiar(b.dataset.copiar, b)));
-  cont.querySelectorAll(".st-paso").forEach((b, j) => b.classList.toggle("hecho", hecho(j)));
-  const ok = paso.final || paso.ok?.();
-  cont.querySelector(".st-seguir").classList.toggle("listo", !!ok);
-  cont.querySelector(".st-aviso").innerHTML = paso.final ? "" : ok ? '<span class="st-bien">✓ Hecho, pasando al siguiente…</span>' : '<span class="st-espera-txt">Esperando a que se cumpla…</span>';
-  // al cumplirse el paso actual, avanza solo
-  clearTimeout(autoAvance);
-  if (ok && !paso.final) { const p = procSel, i = actual; autoAvance = setTimeout(() => pasoDe(p) === i && procSel === p && irAPaso(p, i + 1, 1), 1600); }
-}
-
 // ---------- piezas de gráficas para el inicio (adaptadas de nxui: sparkline, radial gauge, status panel) ----------
 let SVHIST = null;   // uptime y eventos de los servicios (/api/servicios_historia)
 
@@ -1511,8 +1351,8 @@ function pintarCapacidad() {
   const il = N("dl380")?.ilo_datos, poe = N("cisco-3650")?.snmp?.poe;
   const FUENTE_W = 750;   // cada fuente del DL380 (redundantes: el servidor tiene que caber en una)
   const m = [
-    ["p1", "proxmox1 · VMs", ...uso(almacen("proxmox1"))],
-    ["p2", "proxmox2 · VMs", ...uso(almacen("proxmox2"))],
+    ...ESTADO.nodos.filter((n) => n.tipo === "hipervisor" || n.reporte?.proxmox)
+      .map((n) => [n.id, `${n.nombre} · VMs y LXC`, ...uso(almacen(n.id))]),
     ["datos", "/mnt/datos", ...uso(disco("work", "/mnt/datos"))],
     ["vps", "VPS IONOS", ...uso(disco("vps", "/"))],
     ["w", "Consumo DL380", il ? (il.encendido === "On" ? pct(il.watts, FUENTE_W) : 0) : null, il ? (il.encendido === "On" ? `${il.watts} W de ${FUENTE_W} W` : "apagado") : ""],
@@ -1533,10 +1373,10 @@ function pintarEstadoServicios() {
     <div class="sp-global ${caidos.length ? "critico" : "ok"}"><span class="lampara"></span>${caidos.length ? `${caidos.length} sin responder: ${caidos.map((s) => esc(s.nombre)).join(", ")}` : "Todo operativo"}</div>
     <div class="sp-lista">${servs.map((s) => {
       const [sal, texto] = saludServicio(s), u = up(s);
-      return `<a class="sp-fila" href="${esc(s.url)}" target="_blank" rel="noopener" title="${esc(texto)}">
+      return `<${s.url ? "a" : "div"} class="sp-fila"${s.url ? ` href="${esc(s.url)}" target="_blank" rel="noopener"` : ""} title="${esc(texto)}">
         <span class="lampara ${sal}"></span><span class="sp-nombre">${esc(s.nombre)}</span>
         <span class="sp-ms">${s.estado?.ok ? s.estado.ms + " ms" : esc(texto)}</span>
-        <span class="sp-up">${u == null ? "—" : u.toFixed(u >= 99.95 ? 0 : 1) + " %"}</span></a>`;
+        <span class="sp-up">${u == null ? "—" : u.toFixed(u >= 99.95 ? 0 : 1) + " %"}</span></${s.url ? "a" : "div"}>`;
     }).join("")}</div>
     <div class="sp-log"><div class="sp-log-tit">Últimos cambios</div>${(SVHIST?.eventos || []).slice(0, 6).map((e) =>
       `<div class="sp-ev ${e.ok ? "ok" : "critico"}"><span class="mono">${hora(e.ts)}</span><b>${esc(nombre[e.id] || e.id)}</b><span>${e.ok ? "vuelve a responder" : "deja de responder"}</span></div>`).join("")
@@ -1609,7 +1449,6 @@ async function refrescar() {
   pintarAccesos();
   if (vistaActual() === "red") cargarRed();
   pintarServicios();
-  if (vistaActual() === "procedimientos") { try { pintarProcedimientos(); } catch (e) { console.error("Procedimientos:", e); } }
   if (vistaActual() === "inicio") {
     if (Date.now() - ultPanorama > 60000) cargarPanorama();
     try { pintarInicio(); } catch (e) { console.error("Inicio:", e); }
