@@ -189,6 +189,14 @@ class EstadoProxmoxTests(unittest.TestCase):
         self.reps.clear()
         self.assertEqual(len(servidor.estado()["nodos"]), 3)
 
+    def test_gpu_opcional_en_estado(self):
+        gpu = dict(nombre="RTX 3060", util=0, vram_usada=0, vram_total=12288,
+                   temp=40, watts=20, limite_w=170)
+        self.reps["dl380"]["gpus"] = [gpu]
+        nodos = {n["id"]: n for n in servidor.estado()["nodos"]}
+        self.assertEqual(nodos["dl380"]["gpus"], [gpu])
+        self.assertNotIn("gpus", nodos["proxmox2"])
+
     def test_ilo_se_conserva_en_el_host_proxmox(self):
         servidor.ilo["dl380"] = {"error": "sin respuesta"}
         host = next(n for n in servidor.estado()["nodos"] if n["id"] == "dl380")
@@ -341,6 +349,82 @@ class JsonTests(unittest.TestCase):
         os.utime(self.ruta, (2000, 2000))
         self.assertFalse(Path(str(self.ruta) + ".tmp").exists())
         self.assertEqual(self.fichero.get(), {"nombre": "ejemplo español"})
+
+
+class GpuTests(unittest.TestCase):
+    def setUp(self):
+        temporal = tempfile.TemporaryDirectory()
+        self.addCleanup(temporal.cleanup)
+        for atributo, valor in (("DATOS", temporal.name), ("_esquema_listo", False), ("reportes", {})):
+            parche = patch.object(servidor, atributo, valor)
+            parche.start()
+            self.addCleanup(parche.stop)
+        abrir_db = servidor.db
+        def db_prueba():
+            conexion = abrir_db()
+            self.addCleanup(conexion.close)
+            return conexion
+        parche_db = patch.object(servidor, "db", db_prueba)
+        parche_db.start()
+        self.addCleanup(parche_db.stop)
+        self.gpu = dict(nombre="RTX 3060", util=25, vram_usada=3072, vram_total=12288,
+                        temp=50, watts=75.5, limite_w=170)
+
+    def enviar(self, gpus=None):
+        rep = dict(reporte(), red=[])
+        if gpus is not None:
+            rep["gpus"] = gpus
+        h = object.__new__(servidor.H)
+        h.path = "/api/reporte"
+        h.headers = {"Authorization": "Bearer prueba"}
+        h.client_address = ("127.0.0.1", 0)
+        h.cuerpo = lambda: rep
+        respuestas = []
+        h.responder = lambda codigo, cuerpo: respuestas.append(codigo)
+        with patch.object(servidor.AGENTES, "get", return_value={"work": "prueba"}):
+            h.do_POST()
+        return respuestas[0]
+
+    def test_reporte_sin_gpu(self):
+        self.assertEqual(self.enviar(), 200)
+        self.assertNotIn("gpus", servidor.reportes["work"])
+        self.assertIsNone(servidor.historia("work", 1)[0]["gpu"])
+
+    def test_reporte_varias_gpu_historia_y_panorama(self):
+        self.assertEqual(self.enviar([self.gpu, dict(self.gpu, util=99)]), 200)
+        self.assertEqual(len(servidor.reportes["work"]["gpus"]), 2)
+        for fila in (servidor.historia("work", 1)[0], servidor.panorama(1)["hosts"]["work"][0]):
+            self.assertEqual([fila[k] for k in ("gpu", "vram", "gpu_temp", "gpu_w")], [25, 25, 50, 75.5])
+
+    def test_rechaza_tipos_y_numeros_invalidos_antes_de_guardar(self):
+        for campo, valor in (("util", True), ("util", "25"), ("util", -1), ("util", 101),
+                             ("temp", float("nan")), ("watts", float("inf")),
+                             ("vram_total", 0), ("vram_usada", 20000), ("nombre", [])):
+            with self.subTest(campo=campo, valor=valor):
+                self.assertEqual(self.enviar([dict(self.gpu, **{campo: valor})]), 400)
+                self.assertEqual(servidor.reportes, {})
+        for valor in ({}, "gpu", [None], [self.gpu] * 33):
+            self.assertEqual(self.enviar(valor), 400)
+
+    def test_lista_vacia(self):
+        self.assertEqual(self.enviar([]), 200)
+        self.assertIsNone(servidor.historia("work", 1)[0]["vram"])
+
+    def test_migracion_conserva_filas_indices_y_null(self):
+        import sqlite3
+        ruta = os.path.join(servidor.DATOS, "historia.sqlite")
+        conexion = sqlite3.connect(ruta)
+        self.addCleanup(conexion.close)
+        with conexion as c:
+            c.execute("CREATE TABLE m (host TEXT, ts INTEGER, cpu REAL, mem REAL, disco REAL, rx INTEGER, tx INTEGER, ping REAL)")
+            c.execute("INSERT INTO m VALUES ('viejo', ?, 42, 30, 20, 1, 2, 3)", (int(servidor.time.time()),))
+        for _ in range(2):
+            servidor._esquema_listo = False
+            with servidor.db() as c:
+                self.assertEqual(c.execute("SELECT host, cpu, gpu, vram, gpu_temp, gpu_w FROM m").fetchall(),
+                                 [("viejo", 42, None, None, None, None)])
+                self.assertIn("m_host_ts", {f[1] for f in c.execute("PRAGMA index_list(m)")})
+        self.assertIsNone(servidor.historia("viejo", 1)[0]["gpu"])
 
 
 if __name__ == "__main__":

@@ -5,11 +5,15 @@ Recoge el estado del equipo cada INTERVALO segundos y lo envía (push) al panel.
 No abre puertos. Solo usa la biblioteca estándar de Python.
 Config: /etc/infra-agente.conf  (PANEL=http://192.168.1.172:8095  TOKEN=...  NOMBRE=...)
 """
+import csv
+import glob
+import math
 import http.client
 import ipaddress
 import json
 import os
 import platform
+from pathlib import Path
 import re
 import shutil
 import socket
@@ -146,6 +150,75 @@ def temperaturas():
                 if 0 < t < 150:
                     res[nombre] = max(res.get(nombre, 0), t)
     return [{"sensor": k, "c": round(v, 1)} for k, v in res.items()]
+
+
+def gpus_amd():
+    """AMD (amdgpu) por sysfs: sin herramientas extra. Un fallo de una tarjeta no afecta a las demás."""
+    resultado = []
+    for carpeta in sorted(glob.glob("/sys/class/drm/card[0-9]/device")):
+        try:
+            d = Path(carpeta)
+            if (d / "vendor").read_text().strip() != "0x1002" or not (d / "gpu_busy_percent").exists():
+                continue
+            nombre = "AMD Radeon"
+            slot = next((l.split("=", 1)[1] for l in (d / "uevent").read_text().splitlines() if l.startswith("PCI_SLOT_NAME=")), "")
+            if slot and shutil.which("lspci"):
+                f = next(csv.reader([cmd(["lspci", "-mm", "-s", slot]).strip()], delimiter=" ", quotechar='"'), [])
+                nombre = f[3] if len(f) > 3 else nombre
+            hw = next(iter(sorted(glob.glob(str(d / "hwmon/hwmon*")))), None)
+            leer = lambda ruta, div: float((Path(ruta)).read_text()) / div
+            watts = limite = 0.0
+            temp = 0.0
+            if hw:
+                temp = leer(hw + "/temp1_input", 1000)
+                for f in ("power1_average", "power1_input"):
+                    if os.path.exists(f"{hw}/{f}"):
+                        watts = leer(f"{hw}/{f}", 1e6)
+                        break
+                if os.path.exists(hw + "/power1_cap"):
+                    limite = leer(hw + "/power1_cap", 1e6)
+            g = dict(nombre=nombre, util=leer(d / "gpu_busy_percent", 1),
+                     vram_usada=round(leer(d / "mem_info_vram_used", 1048576), 1),
+                     vram_total=round(leer(d / "mem_info_vram_total", 1048576), 1),
+                     temp=temp, watts=watts, limite_w=limite)
+            if all(math.isfinite(v) for v in g.values() if not isinstance(v, str)):
+                resultado.append(g)
+        except Exception:
+            continue
+    return resultado
+
+
+def gpus():
+    """NVIDIA y AMD opcionales: un fallo nunca impide enviar el resto del reporte."""
+    amd = gpus_amd()
+    nvidia = gpus_nvidia()
+    return (nvidia or []) + amd or None
+
+
+def gpus_nvidia():
+    try:
+        ejecutable = shutil.which("nvidia-smi")
+        if not ejecutable:
+            return None
+        salida = subprocess.run([
+            ejecutable,
+            "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit",
+            "--format=csv,noheader,nounits",
+        ], capture_output=True, text=True, timeout=5, check=True).stdout
+        resultado = []
+        for fila in csv.reader(salida.splitlines(), skipinitialspace=True):
+            nombre, *valores = fila
+            if len(valores) != 6 or not nombre.strip():
+                return None
+            numeros = [float(v) for v in valores]
+            if not all(math.isfinite(v) for v in numeros):
+                return None
+            resultado.append(dict(zip(
+                ("nombre", "util", "vram_usada", "vram_total", "temp", "watts", "limite_w"),
+                [nombre.strip(), *numeros])))
+        return resultado or None
+    except Exception:
+        return None
 
 
 def servicios():
@@ -325,6 +398,9 @@ def main():
                        temperaturas=temperaturas(), servicios=servicios(), docker=docker(),
                        proxmox=pve_cache, actualizaciones=ACT,
                        vecinos=VECINOS if conf.get("DESCUBRIR") else None)
+        gpu = gpus()
+        if gpu is not None:
+            reporte["gpus"] = gpu
         try:
             req = urllib.request.Request(url, json.dumps(reporte).encode(),
                                          {"Content-Type": "application/json", "Authorization": "Bearer " + conf["TOKEN"]})

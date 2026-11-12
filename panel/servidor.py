@@ -14,6 +14,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import secrets
@@ -98,7 +99,7 @@ def db():
     c.execute("CREATE INDEX IF NOT EXISTS red_evento_ts ON red_evento(ts)")
     # columnas añadidas después (iLO): consumo y temperatura de entrada
     cols = {f[1] for f in c.execute("PRAGMA table_info(m)")}
-    for col in ("watts", "temp"):
+    for col in ("watts", "temp", "gpu", "vram", "gpu_temp", "gpu_w"):
         if col not in cols:
             c.execute(f"ALTER TABLE m ADD COLUMN {col} REAL")
     c.commit()
@@ -106,10 +107,10 @@ def db():
     return c
 
 
-def guardar_muestra(host, cpu=None, mem=None, disco=None, rx=None, tx=None, ping=None, watts=None, temp=None):
+def guardar_muestra(host, cpu=None, mem=None, disco=None, rx=None, tx=None, ping=None, watts=None, temp=None, gpu=None, vram=None, gpu_temp=None, gpu_w=None):
     with db() as c:
-        c.execute("INSERT INTO m (host, ts, cpu, mem, disco, rx, tx, ping, watts, temp) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                  (host, int(time.time()), cpu, mem, disco, rx, tx, ping, watts, temp))
+        c.execute("INSERT INTO m (host, ts, cpu, mem, disco, rx, tx, ping, watts, temp, gpu, vram, gpu_temp, gpu_w) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  (host, int(time.time()), cpu, mem, disco, rx, tx, ping, watts, temp, gpu, vram, gpu_temp, gpu_w))
 
 
 def historia(host, horas):
@@ -117,9 +118,9 @@ def historia(host, horas):
     paso = max(30, horas * 3600 // 240)
     with db() as c:
         filas = c.execute(
-            "SELECT ts/?*? AS t, AVG(cpu), AVG(mem), AVG(disco), AVG(rx), AVG(tx), AVG(ping), AVG(watts), AVG(temp) FROM m "
+            "SELECT ts/?*? AS t, AVG(cpu), AVG(mem), AVG(disco), AVG(rx), AVG(tx), AVG(ping), AVG(watts), AVG(temp), AVG(gpu), AVG(vram), AVG(gpu_temp), AVG(gpu_w) FROM m "
             "WHERE host=? AND ts>=? GROUP BY t ORDER BY t", (paso, paso, host, desde)).fetchall()
-    return [{"t": f[0], "cpu": f[1], "mem": f[2], "disco": f[3], "rx": f[4], "tx": f[5], "ping": f[6], "watts": f[7], "temp": f[8]}
+    return [{"t": f[0], "cpu": f[1], "mem": f[2], "disco": f[3], "rx": f[4], "tx": f[5], "ping": f[6], "watts": f[7], "temp": f[8], "gpu": f[9], "vram": f[10], "gpu_temp": f[11], "gpu_w": f[12]}
             for f in filas]
 
 
@@ -129,13 +130,13 @@ def panorama(horas):
     paso = max(60, int(horas * 3600 // 120))
     with db() as c:
         filas = c.execute(
-            "SELECT host, ts/?*? AS t, AVG(cpu), AVG(mem), AVG(rx), AVG(tx), AVG(ping), AVG(watts), AVG(temp) FROM m "
+            "SELECT host, ts/?*? AS t, AVG(cpu), AVG(mem), AVG(rx), AVG(tx), AVG(ping), AVG(watts), AVG(temp), AVG(gpu), AVG(vram), AVG(gpu_temp), AVG(gpu_w) FROM m "
             "WHERE ts>=? GROUP BY host, t ORDER BY host, t", (paso, paso, desde)).fetchall()
         res = c.execute("SELECT ts/?*? AS t, AVG(online), AVG(total), AVG(critico), AVG(aviso), AVG(sv_ok), AVG(sv_total) FROM resumen "
                         "WHERE ts>=? GROUP BY t ORDER BY t", (paso, paso, desde)).fetchall()
     hosts = {}
     for h, *v in filas:
-        hosts.setdefault(h, []).append(dict(zip(("t", "cpu", "mem", "rx", "tx", "ping", "watts", "temp"), v)))
+        hosts.setdefault(h, []).append(dict(zip(("t", "cpu", "mem", "rx", "tx", "ping", "watts", "temp", "gpu", "vram", "gpu_temp", "gpu_w"), v)))
     resumen = [dict(zip(("t", "online", "total", "critico", "aviso", "sv_ok", "sv_total"), f)) for f in res]
     return {"paso": paso, "desde": desde // paso * paso, "hasta": int(time.time()) // paso * paso, "hosts": hosts, "resumen": resumen}
 
@@ -669,6 +670,8 @@ def estado():
     for n in nodos:
         rep = reps.get(n["id"])
         n["reporte"] = rep
+        if rep and "gpus" in rep:
+            n["gpus"] = rep["gpus"]
         p = pings.get(n["id"])
         n["ping"] = p if p and ahora - p["ts"] <= 120 else None   # un ping viejo (nodo quitado de la topología) no cuenta
         if n.pop("_en_ap", False) and not (n["ping"] and n["ping"]["ok"]):   # conectado al AP aunque no conteste al ping (móviles)
@@ -713,6 +716,27 @@ def clave_ok(clave):
     return hmac.compare_digest(h, c["clave"])
 
 
+def validar_gpus(rep):
+    """Valida la extensión opcional sin admitir booleanos, NaN ni coerciones."""
+    if "gpus" not in rep:
+        return
+    gpus = rep["gpus"]
+    if not isinstance(gpus, list) or len(gpus) > 32:
+        raise ValueError("gpus debe ser una lista de hasta 32 GPUs")
+    limites = {"util": (0, 100), "vram_usada": (0, 16_777_216),
+               "vram_total": (1, 16_777_216), "temp": (-50, 200),
+               "watts": (0, 100_000), "limite_w": (0, 100_000)}
+    for gpu in gpus:
+        if not isinstance(gpu, dict) or not isinstance(gpu.get("nombre"), str) or not 1 <= len(gpu["nombre"].strip()) <= 256:
+            raise ValueError("nombre de GPU inválido")
+        for campo, (minimo, maximo) in limites.items():
+            v = gpu.get(campo)
+            if type(v) not in (int, float) or not minimo <= v <= maximo or not math.isfinite(v):
+                raise ValueError("métrica GPU inválida: " + campo)
+        if gpu["vram_usada"] > gpu["vram_total"]:
+            raise ValueError("VRAM usada superior al total")
+
+
 TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png"}
 
 
@@ -746,17 +770,27 @@ class H(BaseHTTPRequestHandler):
             nombre = next((n for n, t in AGENTES.get().items() if token and hmac.compare_digest(t, token)), None)
             if not nombre:
                 return self.responder(401, {"error": "token"})
-            rep = self.cuerpo()
+            try:
+                rep = self.cuerpo()
+                if not isinstance(rep, dict):
+                    raise ValueError("reporte inválido")
+                validar_gpus(rep)
+            except (ValueError, TypeError):
+                return self.responder(400, {"error": "reporte GPU inválido"})
             rep["nombre"], rep["recibido"] = nombre, time.time()
             rep["ip_origen"] = self.client_address[0]
             with lock:
                 reportes[nombre] = rep
             m, discos = rep["memoria"], rep["discos"]
             raiz = next((d for d in discos if d["punto"] == "/"), discos[0] if discos else None)
+            gpu = (rep.get("gpus") or [None])[0]
             guardar_muestra(nombre, cpu=rep["cpu"], mem=100 * m["usada"] / m["total"],
                             disco=100 * raiz["usado"] / raiz["total"] if raiz else None,
                             rx=sum(i["rx"] for i in rep["red"]), tx=sum(i["tx"] for i in rep["red"]),
-                            ping=(pings.get(nombre) or {}).get("ms"))
+                            ping=(pings.get(nombre) or {}).get("ms"),
+                            gpu=gpu["util"] if gpu else None,
+                            vram=100 * gpu["vram_usada"] / gpu["vram_total"] if gpu else None,
+                            gpu_temp=gpu["temp"] if gpu else None, gpu_w=gpu["watts"] if gpu else None)
             return self.responder(200, {"ok": True})
         if ruta == "/api/wazuh":
             # resumen de alertas que calcula el propio contenedor wazuh (su agente firma con su token)

@@ -55,3 +55,26 @@ for (const selector of ['#servicios', '#d-servicios']) {
   assert.match(elementos[selector].innerHTML, /href="https:\/\/example.test\/"/);
 }
 console.log('OK: servicio local sin URL, enlaces web, hosts dinámicos y ruta retirada');
+
+cargar('async function cargarGraficas(', 'function dibujar(');
+contexto.horas = 1;
+contexto.bits = String;
+let datosGPU = [];
+const seriesGPU = [];
+contexto.api = async () => datosGPU;
+contexto.dibujar = (_canvas, _datos, serie) => seriesGPU.push(serie);
+(async () => {
+  await contexto.cargarGraficas({ id: 'sin-gpu' });
+  assert.equal(seriesGPU.length, 0);
+  assert.match(elementos['#graficas'].innerHTML, /Aún no hay historial/);
+  datosGPU = [{ t: 0, cpu: 0, gpu: 0, vram: 0, gpu_temp: 40, gpu_w: 20 }];
+  await contexto.cargarGraficas({ id: 'work' });
+  assert.equal(seriesGPU.map(s => s.t).join(','), 'CPU,GPU %,VRAM %,Temp GPU,Potencia GPU');
+  assert.equal(seriesGPU.find(s => s.t === 'GPU %').max, 100);
+  assert.equal(seriesGPU.find(s => s.t === 'VRAM %').max, 100);
+  seriesGPU.length = 0;
+  datosGPU = [{ t: 0, cpu: 0, gpu: null, vram: null, gpu_temp: null, gpu_w: null }];
+  await contexto.cargarGraficas({ id: 'sin-gpu' });
+  assert.equal(seriesGPU.map(s => s.t).join(','), 'CPU');
+  console.log('OK: series GPU opcionales, ceros y límites porcentuales');
+})().catch(error => { console.error(error); process.exitCode = 1; });

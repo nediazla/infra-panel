@@ -651,6 +651,7 @@ function vistaResumen(n) {
       dato("Swap", r.memoria.swap_total ? `${bytes(r.memoria.swap_usada)} / ${bytes(r.memoria.swap_total)}` : "sin swap"),
       dato("IPs", r.ips.map((i) => `<span class="mono">${esc(i.ip)} <span style="color:var(--tenue)">${esc(i.iface)}</span></span>`).join("<br>")),
       dato("Virtualización", esc(r.virtual === "none" ? "física" : r.virtual)), dato("Último dato", hace(r.recibido)));
+    if (r.gpus?.length) d.push(dato("GPU", r.gpus.map((g) => `${esc(g.nombre)} · ${g.util}% · VRAM ${g.vram_usada}/${g.vram_total} MiB · ${g.temp} °C · ${g.watts} W`).join("<br>")));
     if (r.proxmox) d.push(dato("Proxmox", esc(r.proxmox.version.split("(")[0])));
     if (r.temperaturas.length) d.push(dato("Temperaturas", r.temperaturas.map((t) => `${esc(t.sensor)} <b>${t.c} °C</b>`).join("<br>")));
   } else if (n.sin_agente) {
@@ -877,6 +878,10 @@ async function cargarGraficas(n) {
   const series = [];
   const hay = (k) => datos.some((d) => d[k] != null);
   if (hay("cpu")) series.push({ t: "CPU", k: ["cpu"], max: 100, fmt: (v) => v.toFixed(0) + "%" });
+  if (hay("gpu")) series.push({ t: "GPU %", k: ["gpu"], max: 100, fmt: (v) => v.toFixed(0) + "%" });
+  if (hay("vram")) series.push({ t: "VRAM %", k: ["vram"], max: 100, fmt: (v) => v.toFixed(0) + "%" });
+  if (hay("gpu_temp")) series.push({ t: "Temp GPU", k: ["gpu_temp"], fmt: (v) => v.toFixed(0) + " °C" });
+  if (hay("gpu_w")) series.push({ t: "Potencia GPU", k: ["gpu_w"], fmt: (v) => v.toFixed(0) + " W" });
   if (hay("mem")) series.push({ t: "RAM", k: ["mem"], max: 100, fmt: (v) => v.toFixed(0) + "%" });
   if (hay("disco")) series.push({ t: "Disco /", k: ["disco"], max: 100, fmt: (v) => v.toFixed(1) + "%" });
   if (hay("rx")) series.push({ t: "Red ↓ recibe · ↑ envía", k: ["rx", "tx"], fmt: bits });
