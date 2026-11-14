@@ -47,140 +47,268 @@ def velocidad(enlace):
     return grosor, color, f'{v / 1000:g}G' if v >= 1000 else f'{v}M'
 
 
+class Cajas(list):
+    """Cajas con parentesco explícito: la mera contención no autoriza solapes."""
+    def __init__(self):
+        super().__init__()
+        self.padres = {}
+
+
 def comprobar(cajas, textos):
     errores = []
+    padres = getattr(cajas, 'padres', {})
+    por_id = {c[0]: c for c in cajas}
+    def ancestro(a, b):
+        while b in padres:
+            b = padres[b]
+            if a == b:
+                return True
+        return False
+    for nombre, padre in padres.items():
+        _, x, y, w, h = por_id[nombre]
+        _, a, b, c, d = por_id[padre]
+        if x < a or y < b or x+w > a+c or y+h > b+d:
+            errores.append(f'Caja fuera de contenedor: {nombre}')
     for i, (nombre, x, y, w, h) in enumerate(cajas):
-        for otro, a, b, c, d in cajas[i + 1:]:
-            if x < a + c and a < x + w and y < b + d and b < y + h:
-                errores.append(f'Solape: {nombre} / {otro}')
+        for otro, a, b, c, d in cajas[i+1:]:
+            if x < a+c and a < x+w and y < b+d and b < y+h:
+                if not ancestro(nombre, otro) and not ancestro(otro, nombre):
+                    errores.append(f'Solape: {nombre} / {otro}')
     for nombre, x, y, ancho, alto, caja in textos:
         _, a, b, w, h = caja
-        if x < a or y - alto < b or x + ancho > a + w or y > b + h:
+        if x < a or y-alto < b or x+ancho > a+w or y > b+h:
             errores.append(f'Texto fuera de caja: {nombre}')
     return errores
 
 
-def generar(topo, redes=None):
-    nodos = topo.get('nodos', [])
+IP_RE = re.compile(r'(?<![\w:])(?:\d{1,3}\.){3}\d{1,3}(?:/\d+)?(?!\w)|(?<![\w:])(?:[0-9a-fA-F]{0,4}:){2,}[0-9a-fA-F:]*(?:/\d+)?')
+
+
+FRAG_PAREN = re.compile(r'\s*\(\s*\.\d{1,3}(?:\s*[-,]\s*\.?\d{1,3})*(?:\s*,[^)]*)?\)')   # (.235)  (.100-.199)  (.2, WAN)
+FRAG_BARE = re.compile(r'(?<=\s)\.\d{1,3}\b')                                                    # " .156" al final de un nombre
+
+
+def sin_fragmentos(texto):
+    """Quita los últimos octetos sueltos de una IP (no toca versiones como 16.12.14 ni 9.2)."""
+    texto = FRAG_BARE.sub('', FRAG_PAREN.sub('', texto))
+    return re.sub(r'\s+([,;.)])', r'\1', re.sub(r'\s{2,}', ' ', texto)).strip()
+
+
+def sin_direcciones(valor):
+    if isinstance(valor, dict):
+        return {k: sin_direcciones(v) for k, v in valor.items() if k.lower() != 'snmp'}
+    if isinstance(valor, list):
+        return [sin_direcciones(v) for v in valor]
+    return sin_fragmentos(IP_RE.sub('[IP oculta]', valor)) if isinstance(valor, str) else valor
+
+
+def generar(topo, redes=None, sin_ips=False, vista='completa'):
+    # Lista blanca: no se consulta el valor de campos de conexión o credenciales.
+    campos = ('id', 'nombre', 'tipo', 'ip', 'so', 'padre', 'grupo', 'red', 'punteado', 'enlace')
+    nodos = [{k: n[k] for k in campos if k in n} for n in topo.get('nodos', [])]
+    enlaces = [{k: e[k] for k in ('a', 'b', 'velocidad_mbps', 'punteado', 'tipo') if k in e}
+               for e in topo.get('enlaces', [])]
+    if sin_ips:
+        nodos, redes = sin_direcciones(nodos), sin_direcciones(redes)
     por_id = {n['id']: n for n in nodos}
     if len(por_id) != len(nodos):
         raise ValueError('IDs duplicados')
-    niveles = {}
-    def nivel(id_, camino=()):
+    def cadena(id_, camino=()):
         if id_ in camino:
             raise ValueError('Ciclo de padres')
-        if id_ not in niveles:
-            padre = por_id[id_].get('padre')
-            if padre and padre not in por_id:
-                raise ValueError('Padre inexistente')
-            niveles[id_] = nivel(padre, camino + (id_,)) + 1 if padre else 0
-        return niveles[id_]
+        padre = por_id[id_].get('padre')
+        if padre and padre not in por_id:
+            raise ValueError('Padre inexistente')
+        return [id_] + (cadena(padre, camino+(id_,)) if padre else [])
     for id_ in por_id:
-        nivel(id_)
-    lineas = {}
-    for n in nodos:
-        lineas[n['id']] = [linea for campo in ('nombre', 'tipo', 'ip', 'so')
-                            for linea in textwrap.wrap(str(n.get(campo) or '—'), 34)]
-    alto = max([len(v) * 20 + 28 for v in lineas.values()] + [100])
-    ancho = max(800, (max(niveles.values(), default=0) + 1) * 400 + 80)
-    posiciones, bandas = {}, []
-    y = 70
-    for grupo in sorted({n.get('grupo') or 'Infraestructura' for n in nodos}):
-        miembros = [n for n in nodos if (n.get('grupo') or 'Infraestructura') == grupo]
-        columnas = {}
-        for n in miembros:
-            columnas.setdefault(niveles[n['id']], []).append(n)
-        inicio = y
-        for profundidad, lista in columnas.items():
-            for fila, n in enumerate(lista):
-                posiciones[n['id']] = (n['id'], 40 + profundidad * 400, y + 40 + fila * (alto + 60), 340, alto)
-        y += 70 + max(map(len, columnas.values())) * (alto + 60)
-        bandas.append((grupo, inicio, y - inicio - 15))
-    root = ET.Element(f'{{{NS}}}svg', {'width': str(ancho), 'height': '1'})
+        cadena(id_)
+    for e in enlaces:
+        if e['a'] not in por_id or e['b'] not in por_id:
+            raise ValueError('Enlace con extremo inexistente')
+    ancho = 2200
+    root = ET.Element(f'{{{NS}}}svg', width=str(ancho))
     def elemento(tag, **attrs):
         return ET.SubElement(root, f'{{{NS}}}{tag}', {k.replace('_', '-'): str(v) for k, v in attrs.items()})
-    cajas, textos = [], []
-    def texto(contenido, x, y, caja=None):
-        el = elemento('text', x=x, y=y, font_family='monospace', font_size=14, fill='#172033')
+    cajas, textos, posiciones = Cajas(), [], {}
+    colores = ('#dbeafe', '#dcfce7', '#fef3c7', '#ede9fe', '#ffe4e6')
+    grupos = sorted({n.get('grupo') or 'Infraestructura' for n in nodos})
+    palette = {g: colores[i % len(colores)] for i, g in enumerate(grupos)}
+    def caja(id_, x, y, w, h, padre=None, color='white'):
+        c = (id_, x, y, w, h)
+        cajas.append(c)
+        posiciones[id_] = c
+        if padre:
+            cajas.padres[id_] = padre
+        elemento('rect', x=x, y=y, width=w, height=h, rx=10, fill=color, stroke='#94a3b8')
+        return c
+    def texto(contenido, x, y, c, size=16):
+        el = elemento('text', x=x, y=y, font_family='monospace', font_size=size, fill='#172033')
         el.text = str(contenido)
-        if caja is None:
-            caja = ('lienzo', 0, 0, ancho, 10**9)
-        if caja:
-            textos.append((str(contenido), x, y, len(str(contenido)) * 9, 16, caja))
+        textos.append((str(contenido), x, y, len(str(contenido))*size*.65, size+2, c))
+    def lineas(contenido, c, y, size=16):
+        ls = textwrap.wrap(str(contenido), max(1, int((c[3]-28)/(size*.65)))) or ['—']
+        for l in ls:
+            texto(l, c[1]+14, y, c, size)
+            y += size+6
+        return y
+    def tarjeta(n, x, y, w, padre=None):
+        vals = [n.get('nombre') or n['id'], n.get('tipo') or 'equipo']
+        if n.get('ip'):
+            vals.append(n['ip'])
+        size = 16
+        h = 20 + sum(max(1,len(textwrap.wrap(str(v), int((w-28)/(size*.65))))) for v in vals)*22
+        c = caja(n['id'], x,y,w,h,padre, palette[n.get('grupo') or 'Infraestructura'])
+        yy=y+26
+        for v in vals:
+            yy=lineas(v,c,yy)
+        return h
     elemento('rect', width='100%', height='100%', fill='#f5f7fb')
-    texto('Topología de red', 40, 35)
-    for grupo, inicio, h in bandas:
-        elemento('rect', x=20, y=inicio, width=ancho-40, height=h, rx=12, fill='#e4eaf2')
-        texto(grupo[:80], 40, inicio+24)
-    enlaces = list(topo.get('enlaces', []))
-    pares = {frozenset((e['a'], e['b'])) for e in enlaces}
+    lienzo = ('lienzo',0,0,ancho,10**7)
+    texto('TOPOLOGÍA · '+vista.upper(),40,32,lienzo,22)
+    red = [n for n in nodos if n.get('tipo') in ('internet','router','switch','wifi','extensor')]
+    red.sort(key=lambda n: (len(cadena(n['id'])), nodos.index(n)))
+    # Dos filas como máximo para el ejemplo; los canales discurren sobre cada fila.
+    y=70
+    for inicio in range(0,len(red),7):
+        fila=red[inicio:inicio+7]
+        yy=y+len(fila)*12+24
+        alturas=[tarjeta(n,40+i*305,yy,275) for i,n in enumerate(fila)]
+        y=yy+max(alturas,default=0)+40
+    red_fin=y
+    hosts=[n for n in nodos if n.get('tipo')=='hipervisor']
+    invitados={h['id']:[n for n in nodos if n['id']!=h['id'] and h['id'] in cadena(n['id'])[1:]] for h in hosts}
+    y+=100
+    for inicio in range(0,len(hosts),1):
+        fin=y
+        for col,h in enumerate(hosts[inicio:inicio+1]):
+            x=40
+            hc=caja(h['id'],x,y,2120,100)
+            yy=y+28
+            for v in (h.get('nombre') or h['id'], ' · '.join(str(h[k]) for k in ('ip','so') if h.get(k)) or 'Hipervisor'):
+                yy=lineas(v,hc,yy)
+            yy+=16
+            hijos=invitados[h['id']]
+            if vista=='compacta':
+                lxc=sum(n.get('tipo')=='lxc' for n in hijos)
+                vm=sum(n.get('tipo')=='vm' for n in hijos)
+                yy=lineas(f'{lxc} contenedores · {vm} VM',hc,yy)+12
+            else:
+                # Una sección por puente virtual y grupo; invitados directos también agrupados.
+                secciones={}
+                for n in hijos:
+                    if n.get('tipo')=='vswitch':
+                        continue
+                    puente=next((a for a in cadena(n['id'])[1:] if por_id[a].get('tipo')=='vswitch'), None)
+                    secciones.setdefault((puente,n.get('grupo') or 'Infraestructura'),[]).append(n)
+                for n in hijos:
+                    if n.get('tipo') == 'vswitch' and not any(k[0] == n['id'] for k in secciones):
+                        secciones[(n['id'], n.get('grupo') or 'Infraestructura')] = []
+                for (puente,grupo),miembros in secciones.items():
+                    sid='seccion-'+h['id']+'-'+str(len(cajas))
+                    sc=caja(sid,x+16,yy,2088,40,h['id'],palette[grupo])
+                    titulo=grupo
+                    if puente:
+                        p=por_id[puente]
+                        titulo+=' · '+str(p.get('nombre') or puente)+' · '+str(p.get('red') or 'sin red declarada')
+                    sy=lineas(titulo,sc,yy+26)+8
+                    for j in range(0,len(miembros),5):
+                        hs=[tarjeta(n,x+28+i*416,sy,404,sid) for i,n in enumerate(miembros[j:j+5])]
+                        sy+=max(hs)+12
+                    nuevo=(sc[0],sc[1],sc[2],sc[3],sy-yy)
+                    cajas[cajas.index(sc)]=nuevo
+                    posiciones[sid]=nuevo
+                    # Actualiza rectángulo de fondo, localizado por posición de inserción.
+                    for el in root:
+                        if el.tag.endswith('rect') and el.get('x')==str(sc[1]) and el.get('y')==str(sc[2]):
+                            el.set('height',str(nuevo[4]))
+                    yy=sy+14
+            nuevo=(hc[0],x,y,2120,yy-y+8)
+            cajas[cajas.index(hc)]=nuevo
+            posiciones[h['id']]=nuevo
+            for el in root:
+                if el.tag.endswith('rect') and el.get('x')==str(x) and el.get('y')==str(y):
+                    el.set('height',str(nuevo[4]))
+            fin=max(fin,yy+8)
+        y=fin+65
+    otros=[n for n in nodos if n not in red and n not in hosts and not any(n in v for v in invitados.values())]
+    if otros:
+        texto('EQUIPOS · PC / IoT / móviles / externos',40,y+22,lienzo)
+        y+=40
+        for j in range(0,len(otros),6):
+            hs=[tarjeta(n,40+i*355,y,330) for i,n in enumerate(otros[j:j+6])]
+            y+=max(hs)+14
+    # Solo enlaces entre equipos de red o entre red e hipervisor.
+    pares={frozenset((e['a'],e['b'])) for e in enlaces}
     for n in nodos:
-        if n.get('padre') and frozenset((n['id'], n['padre'])) not in pares:
-            enlaces.append({'a': n['padre'], 'b': n['id'], 'punteado': n.get('punteado'), 'tipo': str(n.get('tipo', '')) + ' ' + str(n.get('enlace', ''))})
-    etiquetas_por_destino = {}
+        if n.get('padre') and frozenset((n['id'],n['padre'])) not in pares:
+            enlaces.append({'a':n['padre'],'b':n['id'],'punteado':n.get('punteado'), 'tipo':n.get('tipo','')})
+    ids_red={n['id'] for n in red}
+    ids_host={h['id'] for h in hosts}
+    contador=0
     for e in enlaces:
-        if e['a'] not in posiciones or e['b'] not in posiciones:
-            raise ValueError('Enlace con extremo inexistente')
-        _, x, a, w, h = posiciones[e['a']]
-        _, z, b, _, _ = posiciones[e['b']]
-        grosor, color, etiqueta = velocidad(e)
-        punteado = e.get('punteado') or re.search(r'wifi|wi-fi|inal[aá]mbr', str(e), re.I)
-        elemento('path', d=f'M {x+w} {a+h/2} C {x+w+30} {a+h/2}, {z-30} {b+h/2}, {z} {b+h/2}',
-                 stroke=color, stroke_width=grosor, fill='none', stroke_dasharray='5 5' if punteado else 'none')
-        # Una etiqueta por enlace, junto al destino, en el margen entre columnas.
-        indice = etiquetas_por_destino.get(e['b'], 0)
-        etiquetas_por_destino[e['b']] = indice + 1
-        caja_etiqueta = (f'enlace-{len(cajas)}', z-56, b+indice*20, 52, 20)
-        cajas.append(caja_etiqueta)
-        texto(etiqueta, z-54, b+16+indice*20, caja_etiqueta)
-        ET.SubElement(root[-2], f'{{{NS}}}title').text = str(e.get('etiqueta') or e.get('tipo') or '')
-    for n in nodos:
-        caja = posiciones[n['id']]
-        _, x, a, w, h = caja
-        cajas.append(caja)
-        elemento('rect', x=x, y=a, width=w, height=h, rx=8, fill='white', stroke='#66758b')
-        for i, linea in enumerate(lineas[n['id']]):
-            texto(linea, x+14, a+24+i*20, caja)
-    y += 25
-    texto('Velocidad: 100M · 1G · 2.5G · 10G (grosor/color crecientes)', 40, y)
-    texto('Gris fino: 1G sin dato · Punteado: inalámbrico o declarado', 40, y+24)
-    for i, v in enumerate((100, 1000, 2500, 10000)):
-        grosor, color, etiqueta = velocidad({'velocidad_mbps': v})
-        x = 40 + i * 165
-        elemento('line', x1=x, y1=y+44, x2=x+40, y2=y+44, stroke=color, stroke_width=grosor)
-        texto(etiqueta, x+50, y+49)
-    y += 85
+        a,b=e['a'],e['b']
+        if not ((a in ids_red and b in ids_red) or (a in ids_host and b in ids_red) or (b in ids_host and a in ids_red)):
+            continue
+        if a in ids_host:
+            a,b=b,a
+        ca,cb=posiciones[a],posiciones[b]
+        g,color,label=velocidad(e)
+        dash=e.get('punteado') or re.search(r'wifi|wi-fi|inal[aá]mbr|extensor',str(e.get('tipo','')),re.I)
+        ax=ca[1]+20+contador*9
+        bx=cb[1]+200+contador*120 if b in ids_host else cb[1]+20+contador*9
+        if b in ids_host:
+            # Sale por arriba hasta el margen izquierdo, baja fuera de las tarjetas.
+            lane=cb[2]-16-(contador%3)*10
+            d=f'M {ax} {ca[2]} V {ca[2]-12-contador*9} H 16 V {lane} H {bx} V {cb[2]}'
+            lx,ly=bx+8,lane-4
+        else:
+            lane=min(ca[2],cb[2])-16-contador*9
+            d=f'M {ax} {ca[2]} V {lane} H {bx} V {cb[2]}'
+            lx,ly=(ax+bx)/2,lane-4
+        elemento('path',d=d,stroke=color,stroke_width=g,fill='none',stroke_dasharray='5 5' if dash else 'none')
+        etiqueta = (f'enlace-{contador}', lx-2, ly-16, 50, 20)
+        cajas.append(etiqueta)
+        texto(label,lx,ly,etiqueta,12)
+        contador+=1
+    y+=20
+    texto('ENLACES · gris fino: 1G sin dato · discontinuo: inalámbrico',40,y+20,lienzo)
+    for i,v in enumerate((100,1000,2500,10000)):
+        g,color,label=velocidad({'velocidad_mbps':v})
+        xx=40+i*200
+        elemento('line',x1=xx,y1=y+45,x2=xx+60,y2=y+45,stroke=color,stroke_width=g)
+        texto(label,xx+70,y+50,lienzo)
+    y+=80
     if redes is not None:
-        texto('Redes', 40, y)
-        y += 20
-        campos = ['nombre', 'cidr', 'vlan', 'puerta', 'dhcp', 'uso', 'acceso']
-        titulos = ['Red', 'CIDR', 'VLAN', 'Puerta', 'DHCP', 'Uso', 'Acceso desde casa']
-        anchos = [180, 180, 70, 180, 220, 310, 310]
-        ancho = max(ancho, sum(anchos)+80)
-        for numero, red in enumerate([dict(zip(campos, titulos))] + redes):
-            celdas = [textwrap.wrap(str(red.get(c) if red.get(c) is not None else '—'), (w-24)//9) or ['—'] for c, w in zip(campos, anchos)]
-            h = max(map(len, celdas))*20+20
-            x = 40
-            for c, w, ls in zip(campos, anchos, celdas):
-                caja = (f'red-{numero}-{c}', x, y, w, h)
-                cajas.append(caja)
-                elemento('rect', x=x, y=y, width=w, height=h, fill='white', stroke='#9ca9ba')
-                for i, linea in enumerate(ls):
-                    texto(linea, x+12, y+24+i*20, caja)
-                x += w
-            y += h
-    root.set('width', str(ancho))
-    root.set('height', str(y+40))
-    root.set('viewBox', f'0 0 {ancho} {y+40}')
-    textos = [(n, x, a, w, h, ('lienzo', 0, 0, ancho, y+40) if c[0] == 'lienzo' else c)
-              for n, x, a, w, h, c in textos]
-    return root, cajas, textos, bandas
+        texto('REDES · nombre / CIDR / VLAN / puerta / DHCP / uso / acceso',40,y+20,lienzo)
+        y+=40
+        for j in range(0,len(redes),3):
+            alturas=[]
+            for i,r in enumerate(redes[j:j+3]):
+                vals=[str(r.get('nombre') or 'Red'), ' · '.join(str(r.get(k) if r.get(k) is not None else '—') for k in ('cidr','vlan','puerta'))]
+                vals += [str(r.get(k) or '—') for k in ('dhcp','uso','acceso')]
+                w=690
+                h=24+sum(len(textwrap.wrap(v,int((w-28)/(15*.65)))) or 1 for v in vals)*21
+                c=caja('red-'+str(j+i),40+i*715,y,w,h)
+                yy=y+26
+                for v in vals:
+                    yy=lineas(v,c,yy,15)
+                alturas.append(h)
+            y+=max(alturas,default=0)+14
+    root[0].set('width', str(ancho))
+    root[0].set('height', str(y+30))
+    root.set('height',str(y+30))
+    root.set('viewBox',f'0 0 {ancho} {y+30}')
+    textos=[(n,x,a,w,h,('lienzo',0,0,ancho,y+30) if c[0]=='lienzo' else posiciones.get(c[0],c)) for n,x,a,w,h,c in textos]
+    return root,cajas,textos,[]
 
 
-def exportar(topo, redes, salida, ocultar=False, verificar=False):
+def exportar(topo, redes, salida, ocultar=False, verificar=False, sin_ips=False, vista='completa'):
+    campos = ('id', 'nombre', 'tipo', 'ip', 'so', 'padre', 'grupo', 'red', 'punteado', 'enlace')
+    topo = {'nodos': [{k: n[k] for k in campos if k in n} for n in topo.get('nodos', [])],
+            'enlaces': [{k: e[k] for k in ('a','b','velocidad_mbps','punteado','tipo') if k in e} for e in topo.get('enlaces', [])]}
     if ocultar:
         topo, redes = redactar(topo), redactar(redes)
-    root, cajas, textos, bandas = generar(topo, redes)
+    root, cajas, textos, bandas = generar(topo, redes, sin_ips, vista)
     errores = comprobar(cajas, textos)
     if verificar and errores:
         raise ValueError('\n'.join(errores))
@@ -210,11 +338,13 @@ def main():
     parser.add_argument('--salida', required=True, type=Path)
     parser.add_argument('--redactar', action='store_true')
     parser.add_argument('--comprobar', action='store_true')
+    parser.add_argument('--sin-ips', action='store_true')
+    parser.add_argument('--vista', choices=('completa', 'compacta'), default='completa')
     args = parser.parse_args()
     try:
         nodos, errores, png = exportar(json.loads(args.topologia.read_text()),
             json.loads(args.redes.read_text()) if args.redes else None,
-            args.salida, args.redactar, args.comprobar)
+            args.salida, args.redactar, args.comprobar, args.sin_ips, args.vista)
         print(f'{nodos} nodos; {len(errores)} errores de cajas/texto; SVG' + (' + PNG y recortes' if png else '; PNG no disponible (falta rsvg-convert)'))
         return 0
     except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as error:

@@ -1,32 +1,60 @@
-# Exportador local de topología
+# Exportador local de topología v2
 
-Solo Python estándar. `rsvg-convert` es opcional: si existe, se generan también
-PNG y recortes ampliados (2×) de cajas y celdas. No se consulta ningún equipo.
+Solo biblioteca estándar de Python. Sin red ni consultas a equipos.
+`rsvg-convert` es opcional: genera PNG y recortes de cajas ampliados al 2×.
+Las fuentes son genéricas (`monospace`).
+
+Desde la raíz del worktree:
 
 ```bash
 python3 exportar-diagrama/exportar.py --topologia datos-ejemplo/topologia.json \
-  --redes datos-ejemplo/redes.json --salida /tmp/diagrama --comprobar
+  --redes datos-ejemplo/redes.json --salida exportar-diagrama/out-v2/completa --comprobar
 python3 exportar-diagrama/exportar.py --topologia datos-ejemplo/topologia.json \
-  --redes datos-ejemplo/redes.json --salida /tmp/diagrama-redactado --redactar --comprobar
+  --redes datos-ejemplo/redes.json --salida exportar-diagrama/out-v2/compacta --vista compacta --comprobar
+python3 exportar-diagrama/exportar.py --topologia datos-ejemplo/topologia.json \
+  --redes datos-ejemplo/redes.json --salida exportar-diagrama/out-v2/sin-ips --sin-ips --redactar --comprobar
 python3 -m unittest discover -s exportar-diagrama -v
 ```
 
-El SVG dispone columnas según la profundidad de `padre` y bandas por `grupo`.
-Conserva enlaces explícitos y completa las relaciones padre/hijo ausentes.
-Rechaza ciclos, padres inexistentes, IDs repetidos y extremos desconocidos.
-Los colores y grosores representan `velocidad_mbps`; sin dato usa gris fino,
-etiqueta 1G y una aclaración en la leyenda. No deduce velocidades reales.
-Los enlaces inalámbricos o `punteado` se dibujan discontinuos.
+`--vista completa` (predeterminada) sitúa la cadena de red arriba, los
+hipervisores en tarjetas contenedor y sus invitados en cinco columnas.
+Los puentes virtuales se convierten en secciones con nombre y red;
+los grupos distinguen infraestructura y laboratorios mediante colores.
+Los equipos restantes ocupan una banda inferior. La tabla de redes usa
+fichas en tres columnas, con todos los campos originales y texto ajustado.
+`--vista compacta` sustituye los invitados por recuentos LXC/VM de cada host;
+conserva red, equipos sueltos, leyenda y tabla de redes.
+El SO del host aparece cuando existe en los datos; no se inventa si falta.
 
-`--comprobar` revisa intersecciones de cajas (incluidas etiquetas y celdas)
-y límites del texto con una estimación conservadora para fuente monoespaciada.
-Ante errores devuelve 1 y enumera los problemas. No es un motor tipográfico:
-el aspecto de fuentes de sustitución y los cruces entre cables requieren
-revisión visual. El diagrama grande debe abrirse con zoom; los recortes ayudan.
+Solo se dibujan enlaces entre equipos de red y de red a hipervisores.
+Se conservan enlaces físicos paralelos y se completan relaciones `padre`
+ausentes. Los túneles hacia invitados y enlaces virtuales internos se omiten.
+Rutas ortogonales por canales superiores y margen lateral, sin cables por
+invitado. Colores/grosores para 100M/1G/2.5G/10G; sin dato, gris fino con
+etiqueta 1G (convención heredada, no medida real). Inalámbricos discontinuos.
 
-`--redactar` sanea antes de componer: dominios propios, IPv4/IPv6 públicas,
-MAC, campos de serie/SSID y campos de conexión o secretos conocidos. Conserva
-IPv4 RFC1918 y ULA IPv6. Los campos ssh/web nunca se imprimen en las tarjetas.
-No se exporta el JSON completo como metadatos. Los campos que se muestran
-siguen siendo texto libre: revisar siempre antes de compartir. Utilizar una
-carpeta de salida distinta para cada variante, para separar sus artefactos.
+`--sin-ips` sustituye IPv4/IPv6 completas y CIDR en todos los textos visibles,
+incluidos nombres, SO y tabla de redes. Los sufijos abreviados como `.175`
+no son direcciones completas y se conservan en nombres y descripciones.
+`--redactar` sustituye dominios nd2tech.com, MAC e IP públicas; conserva
+IP privadas. Ambas opciones se pueden combinar. El exportador selecciona
+campos mediante lista blanca antes de sanear: nunca consulta el valor del
+campo de credencial `snmp`, ni lo exporta como texto o metadato. Los campos
+SSH/web tampoco se muestran. Los ejemplos completos conservan las IP del
+fixture; para publicar usa la variante `sin-ips`.
+
+`--comprobar` verifica contención declarada, solapes entre cajas sin relación
+de ascendencia (incluidas etiquetas y fichas de redes) y límites de texto
+con una estimación conservadora. Una caja contenida sin parentesco explícito
+sigue siendo un error. Rechaza ciclos, padres desconocidos, IDs repetidos y
+extremos desconocidos, incluso si el enlace se omitiría en esta vista.
+Los tests también comprueban que los cables del ejemplo no atraviesan nodos.
+No es un motor tipográfico ni un optimizador general de grafos: topologías
+más grandes requieren revisión visual y pueden superar las dimensiones del
+ejemplo. Los cruces entre cables en los canales no implican conexión.
+
+Cada salida contiene `diagrama.svg`, `diagrama.png` y `recortes/NNN.png`
+(si existe el conversor). Usar carpetas diferentes para cada variante.
+El objetivo de ≤2400×3000 se verifica con los datos de ejemplo, en ambas vistas.
+
+**Nota (Claude, 2026-11-14):** `--sin-ips` oculta las IPs completas **y** los últimos octetos sueltos que asoman en nombres y textos (`ESP32 .156`, `Proxmox (.235)`, `(.100-.199)`); no toca versiones como `16.12.14` o `9.2`. Combínalo con `--redactar` para publicar. Limitaciones conocidas de la v2: los cables de la fila superior (cadena de red) son algo enmarañados y un servidor apagado, como `proxmox2`, sale como tarjeta vacía sin indicar que está apagado.

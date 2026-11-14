@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import re
 from pathlib import Path
 import tempfile
 import unittest
@@ -28,6 +29,74 @@ class ExportarTests(unittest.TestCase):
                     self.assertNotIn('nd2tech.com', svg)
                     self.assertNotRegex(svg, r'(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}')
 
+    def test_v2_dimensiones_anidacion_y_privacidad(self):
+        topo = json.loads((EJEMPLOS/'topologia.json').read_text())
+        redes = json.loads((EJEMPLOS/'redes.json').read_text())
+        for vista in ('completa', 'compacta'):
+            root, cajas, textos, _ = e.generar(topo, redes, True, vista)
+            self.assertLessEqual(int(root.get('width')), 2400)
+            self.assertLessEqual(int(root.get('height')), 3000)
+            self.assertEqual(e.comprobar(cajas, textos), [])
+            svg = ET.tostring(root).decode()
+            self.assertNotRegex(svg, r'(?:\d{1,3}\.){3}\d{1,3}')
+            self.assertNotIn('snmp', svg.lower())
+            if vista == 'completa':
+                self.assertIn('web', cajas.padres)
+                self.assertIn('lpic1-deb', cajas.padres)
+            else:
+                self.assertIn('contenedores', svg)
+                self.assertNotIn('lpic1-deb', svg)
+
+    def test_cables_no_atraviesan_tarjetas(self):
+        topo = json.loads((EJEMPLOS/'topologia.json').read_text())
+        root, cajas, _, _ = e.generar(topo)
+        nodos = {n['id'] for n in topo['nodos']}
+        for path in root.findall(f'{{{e.NS}}}path'):
+            ordenes = re.findall(r'([MLHV])\s*([\d.]+)(?:\s+([\d.]+))?', path.get('d'))
+            x = y = 0
+            for cmd, a, b in ordenes:
+                nx, ny = (float(a), float(b)) if cmd in ('M','L') else (float(a),y) if cmd == 'H' else (x,float(a))
+                if cmd != 'M':
+                    for nombre, cx, cy, w, h in cajas:
+                        if nombre not in nodos:
+                            continue
+                        if x == nx:
+                            self.assertFalse(cx < x < cx+w and max(min(y,ny),cy) < min(max(y,ny),cy+h), nombre)
+                        else:
+                            self.assertFalse(cy < y < cy+h and max(min(x,nx),cx) < min(max(x,nx),cx+w), nombre)
+                x,y = nx,ny
+
+    def test_sin_ips_texto_libre_ipv6(self):
+        topo = {'nodos': [{'id':'a','nombre':'192.168.2.2 / fd12::123 / ::1', 'ip':'2001:db8::10'}]}
+        root, _, _, _ = e.generar(topo, [{'nombre':'10.1.2.0/24','uso':'Ruta 172.16.1.1 y fe80::1'}], True)
+        svg = ET.tostring(root).decode()
+        for ip in ('192.168.2.2','fd12::123','::1','2001:db8::10','10.1.2.0','172.16.1.1','fe80::1'):
+            self.assertNotIn(ip, svg)
+
+    def test_anidacion_explicita_y_fuera(self):
+        cajas = e.Cajas()
+        cajas.extend([('host', 0, 0, 300, 300), ('a', 10, 10, 50, 50)])
+        self.assertTrue(e.comprobar(cajas, []))
+        cajas.padres['a'] = 'host'
+        self.assertFalse(e.comprobar(cajas, []))
+        cajas.append(('b', 20, 20, 50, 50))
+        cajas.padres['b'] = 'host'
+        self.assertTrue(e.comprobar(cajas, []))
+        cajas[1] = ('a', -10, 10, 50, 50)
+        self.assertIn('Caja fuera de contenedor: a', e.comprobar(cajas, []))
+
+    def test_credencial_no_consultada(self):
+        class Nodo(dict):
+            def __getitem__(self, clave):
+                if clave == 'snmp':
+                    raise AssertionError('Credencial consultada')
+                return super().__getitem__(clave)
+        topo = {'nodos': [Nodo(id='a', nombre='a', snmp='CENTINELA') ]}
+        for ocultar in (False, True):
+            with tempfile.TemporaryDirectory() as carpeta, patch.object(e.shutil, 'which', return_value=None):
+                e.exportar(topo, [], carpeta, ocultar, True, True)
+                self.assertNotIn('CENTINELA', Path(carpeta, 'diagrama.svg').read_text())
+
     def test_redaccion_recursiva(self):
         dato = {'nombre': 'vault.nd2tech.com 8.8.8.8 192.168.1.2 aa:bb:cc:dd:ee:ff',
                 'ssh': 'secreto ficticio', 'web': 'https://usuario:secreto@example.test',
@@ -39,7 +108,7 @@ class ExportarTests(unittest.TestCase):
         self.assertIn('example.com', salida)
 
     def test_velocidades_en_svg(self):
-        nodos = [{'id': str(i), 'nombre': str(i), 'padre': '0' if i else None} for i in range(5)]
+        nodos = [{'id': str(i), 'nombre': str(i), 'tipo': 'switch', 'padre': '0' if i else None} for i in range(5)]
         enlaces = [{'a': '0', 'b': str(i), 'velocidad_mbps': v, 'punteado': i == 1}
                    for i, v in enumerate((100, 1000, 2500, 10000), 1)]
         root, _, _, _ = e.generar({'nodos': nodos, 'enlaces': enlaces})
@@ -64,6 +133,28 @@ class ExportarTests(unittest.TestCase):
         root, cajas, textos, _ = e.generar({'nodos': [{'id': 'a', 'nombre': '<&>'*100, 'so': 'W'*500}]}, [])
         self.assertFalse(e.comprobar(cajas, textos))
         ET.fromstring(ET.tostring(root))
+
+    def test_sin_ips_quita_fragmentos_de_ip_pero_no_versiones(self):
+        casos = {
+            "ESP32 .156": "ESP32",
+            "Equipos de casa, Proxmox (.235), LXC de servicios, Cisco 3650 (.3) y 2901 (.2, WAN)": "Equipos de casa, Proxmox, LXC de servicios, Cisco 3650 y 2901",
+            "Cisco 2901 (.100-.199)": "Cisco 2901",
+            "VM 210 .10, VM 211 .20": "VM 210, VM 211",
+            "Hub: casa (.2), móvil (.11), tablet (.13)": "Hub: casa, móvil, tablet",
+            "IOS XE 16.12.14": "IOS XE 16.12.14", "Proxmox VE 9.2": "Proxmox VE 9.2", "File Browser v2.63.23": "File Browser v2.63.23",
+            "Debian 13": "Debian 13", "IOS 15.7(3)M8": "IOS 15.7(3)M8",
+        }
+        for entrada, esperado in casos.items():
+            self.assertEqual(e.sin_direcciones(entrada), esperado, entrada)
+        self.assertEqual(e.sin_direcciones("gw 192.168.1.1 (.1)"), "gw [IP oculta]")
+
+    def test_sin_ips_no_deja_octetos_sueltos_en_el_svg(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            e.exportar(json.loads((EJEMPLOS / 'topologia.json').read_text()), json.loads((EJEMPLOS / 'redes.json').read_text()),
+                       carpeta, ocultar=True, sin_ips=True)
+            svg = (Path(carpeta) / 'diagrama.svg').read_text()
+        self.assertIsNone(re.search(r'(?<![\w.])\.\d{1,3}\b', svg), "queda un octeto suelto tipo .156")
+        self.assertIsNone(re.search(r'\((?:\s*\.\d)', svg), "queda un paréntesis con octetos tipo (.235)")
 
 
 if __name__ == '__main__':
