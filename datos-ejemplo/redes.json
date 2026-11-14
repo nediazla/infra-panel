@@ -1,0 +1,8 @@
+[
+ {"id":"lan","nombre":"LAN casa","cidr":"192.168.1.0/24","vlan":1,"puerta":"192.168.1.1","dhcp":"Router ISP","uso":"Equipos de casa, Proxmox (.235), LXC de servicios, Cisco 3650 (.3) y 2901 (.2, WAN)","acceso":"Directo"},
+ {"id":"lab2901","nombre":"LAB-2901","cidr":"10.20.0.0/24","vlan":20,"puerta":"10.20.0.1","dhcp":"Cisco 2901 (.100-.199)","uso":"Laboratorio Windows / Active Directory (VM 210 .10, VM 211 .20). Sale a Internet por NAT del 2901","acceso":"Ruta estática 10.20.0.0/24 vía 192.168.1.2 (work)"},
+ {"id":"lablpi","nombre":"LAB LPI (aislado)","cidr":"10.30.0.0/24","vlan":null,"puerta":"10.30.0.1","dhcp":"dnsmasq del DL380 (.100-.199)","uso":"VMs de clase LPI (vmbr1); nftables impide llegar a la LAN","acceso":"Ruta vía 192.168.1.235 solo desde work"},
+ {"id":"lablpi2","nombre":"LAB LPI interna","cidr":"10.10.10.0/24","vlan":null,"puerta":"10.10.10.1","dhcp":"Estática","uso":"Clientes de LPIC-2 detrás de lpic2-srv (vmbr2)","acceso":"Ruta vía 192.168.1.235 solo desde work"},
+ {"id":"wg","nombre":"WireGuard","cidr":"10.8.0.0/24","vlan":null,"puerta":"10.8.0.1","dhcp":"Estática","uso":"Hub en el VPS: casa (.2), móvil (.11), portátil (.12), tablet (.13)","acceso":"Túnel WireGuard"},
+ {"id":"docker","nombre":"Docker","cidr":"172.17.0.0/16","vlan":null,"puerta":"172.17.0.1","dhcp":"Docker","uso":"Redes internas de contenedores","acceso":"Solo en el host"}
+]

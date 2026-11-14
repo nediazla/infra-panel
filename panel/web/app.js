@@ -1473,6 +1473,7 @@ function pintarWazuh() {
 async function refrescar() {
   try {
     ESTADO = await api("api/estado");
+    try { window.pintarRedes?.(ESTADO.redes); } catch (e) { console.error("tarjeta Redes:", e); }   // un fallo aquí no debe impedir que cargue el panel
   } catch { return; }
   $("#login").hidden = true;
   $("#app").hidden = false;

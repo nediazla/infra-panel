@@ -1,0 +1,560 @@
+{
+ "nodos": [
+  {
+   "id": "internet",
+   "nombre": "Internet",
+   "tipo": "internet"
+  },
+  {
+   "id": "router",
+   "nombre": "Router ISP",
+   "tipo": "router",
+   "ip": "192.168.1.1",
+   "padre": "internet",
+   "enlace": "fibra (CGNAT)",
+   "mac": "44:63:c2:a0:19:c0"
+  },
+  {
+   "id": "cisco-3650",
+   "nombre": "Cisco 3650",
+   "tipo": "switch",
+   "ip": "192.168.1.3",
+   "padre": "router",
+   "modelo": "WS-C3650-24PS-S",
+   "snmp": "REDACTADA",
+   "ssh": "ssh sw3650",
+   "so": "IOS XE 16.12.14",
+   "web": "https://192.168.1.3",
+   "via": "web: usuario admin, certificado autofirmado · call-home desactivado"
+  },
+  {
+   "id": "cisco-2901",
+   "nombre": "Cisco 2901",
+   "tipo": "router",
+   "ip": "192.168.1.2",
+   "padre": "router",
+   "mac": "44:03:a7:08:6c:98",
+   "modelo": "CISCO2901/K9",
+   "so": "IOS 15.7(3)M8",
+   "snmp": "REDACTADA",
+   "ssh": "ssh r2901",
+   "ip_extra": "10.20.0.1 en Gi0/1 (cobre) · red LAB 10.20.0.0/24 (VLAN 20, DHCP .100-.199) · solo SSH",
+   "enlace": "Gi0/0 → LAN Zyxel"
+  },
+  {
+   "id": "proxmox2",
+   "nombre": "proxmox2",
+   "tipo": "hipervisor",
+   "ip": "192.168.1.131",
+   "padre": "cisco-3650",
+   "agente": true,
+   "ssh": "ssh proxmox2"
+  },
+  {
+   "id": "dl380",
+   "nombre": "dl380",
+   "tipo": "hipervisor",
+   "ip": "192.168.1.235",
+   "ilo": "192.168.1.152",
+   "padre": "cisco-3650",
+   "mac": "9c:dc:71:79:1c:68",
+   "modelo": "HPE ProLiant DL380p Gen8",
+   "fabricante": "HPE",
+   "ssh": "ssh root@192.168.1.235",
+   "so": "Proxmox VE 9.2",
+   "web": "https://192.168.1.235:8006",
+   "ip_extra": "iLO 192.168.1.152",
+   "agente": true
+  },
+  {
+   "id": "web",
+   "nombre": "web",
+   "tipo": "lxc",
+   "ip": "192.168.1.230",
+   "agente": true,
+   "ssh": "ssh web",
+   "so": "LXC Ubuntu 26.04 · web nd2tech local, noticias y despliegue",
+   "web": "http://192.168.1.230",
+   "padre": "dl380"
+  },
+  {
+   "id": "gym",
+   "nombre": "gym",
+   "tipo": "lxc",
+   "ip": "192.168.1.231",
+   "padre": "dl380",
+   "agente": true,
+   "ssh": "ssh gym",
+   "so": "LXC Ubuntu 26.04 · openGym (Docker, /opt/opengym)",
+   "web": "http://192.168.1.231:8092"
+  },
+  {
+   "tipo": "lxc",
+   "padre": "dl380",
+   "so": "Debian 13",
+   "id": "vault",
+   "nombre": "vault",
+   "ip": "192.168.1.232",
+   "ssh": "ssh vault",
+   "web": "https://vault.nd2tech.com",
+   "descripcion": "LXC CT 116 · Vaultwarden 1.37.5 (gestor de contraseñas) en Docker, puerto 8093 → https://vault.nd2tech.com (Caddy del VPS). Copias 03:30 + copia a work 04:40."
+  },
+  {
+   "id": "store",
+   "nombre": "store",
+   "tipo": "lxc",
+   "ip": "192.168.1.237",
+   "padre": "dl380",
+   "agente": true,
+   "ssh": "ssh store",
+   "so": "LXC Ubuntu 26.04 · Tienda nd2tech (PHP 8.5 + Nginx :8093 + MariaDB, /opt/tienda)",
+   "web": "https://store.nd2tech.com",
+   "descripcion": "LXC CT 117 · tienda store.nd2tech.com (pública desde 2026-11-04, Caddy del VPS). Timers: caducar 5 min, stock 09:00, copia 03:45 (local 14 días + cifrada age al VPS) + copia a work 04:50."
+  },
+  {
+   "id": "wazuh",
+   "nombre": "wazuh",
+   "tipo": "lxc",
+   "ip": "192.168.1.229",
+   "agente": true,
+   "ssh": "ssh wazuh",
+   "so": "LXC Ubuntu 26.04 · Docker: Wazuh 4.14.9 (alertas a la oficina)",
+   "web": "https://192.168.1.229:8443",
+   "padre": "dl380"
+  },
+  {
+   "id": "panel",
+   "nombre": "panel",
+   "tipo": "lxc",
+   "ip": "192.168.1.150",
+   "agente": true,
+   "ssh": "ssh panel",
+   "so": "LXC Debian 13 · este panel (:8095)",
+   "padre": "dl380"
+  },
+  {
+   "id": "pihole",
+   "nombre": "pihole",
+   "tipo": "lxc",
+   "ip": "192.168.1.136",
+   "agente": true,
+   "ssh": "ssh pihole",
+   "so": "LXC Debian 13 · Pi-hole v6",
+   "padre": "dl380"
+  },
+  {
+   "id": "unifi",
+   "nombre": "unifi",
+   "tipo": "vm",
+   "ip": "192.168.1.132",
+   "agente": true,
+   "ssh": "ssh unifi",
+   "padre": "dl380",
+   "so": "VM Ubuntu 26.04 · UniFi OS Server (:11443)"
+  },
+  {
+   "id": "vpn",
+   "nombre": "vpn",
+   "tipo": "lxc",
+   "ip": "192.168.1.196",
+   "agente": true,
+   "ssh": "ssh vpn",
+   "so": "LXC Debian 13 · WireGuard (puente al VPS)",
+   "padre": "dl380"
+  },
+  {
+   "id": "vps",
+   "nombre": "vps (IONOS)",
+   "tipo": "externo",
+   "ip": "87.106.237.88",
+   "padre": "internet",
+   "enlace": "IONOS",
+   "agente": true,
+   "ssh": "ssh vps"
+  },
+  {
+   "id": "wifi-router",
+   "nombre": "WiFi del router",
+   "tipo": "wifi",
+   "padre": "router",
+   "punteado": true
+  },
+  {
+   "id": "work",
+   "nombre": "work",
+   "tipo": "pc",
+   "ip": "192.168.1.172",
+   "padre": "cisco-3650",
+   "enlace": "cable eno1 · .172",
+   "agente": true,
+   "ignorar_servicios": [
+    "systemd-pcrlogin@1000",
+    "systemd-pcrproduct",
+    "systemd-tpm2-setup-early"
+   ],
+   "mac": "f4:b5:20:64:75:85",
+   "ip_extra": "192.168.1.176 (Wi-Fi de reserva, DHCP)",
+   "descripcion": "LLM local (llama.cpp, RTX 3060) bajo demanda · https://192.168.1.172:8443"
+  },
+  {
+   "id": "ap-unifi",
+   "nombre": "AP UniFi",
+   "tipo": "extensor",
+   "ip": "192.168.1.135",
+   "mac": "60:22:32:a5:49:6a",
+   "fabricante": "Ubiquiti",
+   "padre": "cisco-3650",
+   "web": "https://192.168.1.132:11443",
+   "so": "Punto de acceso, gestionado por la VM unifi",
+   "poe": true
+  },
+  {
+   "id": "tablet",
+   "nombre": "Tablet Samsung",
+   "tipo": "movil",
+   "ip": "192.168.1.234",
+   "fabricante": "Samsung",
+   "modelo": "Galaxy Tab A11 (SM-X130)",
+   "padre": "ap-unifi",
+   "apagable": true,
+   "so": "Android"
+  },
+  {
+   "id": "extensor",
+   "nombre": "Extensor TP-Link",
+   "tipo": "extensor",
+   "ip": "192.168.1.178",
+   "mac": "0a:ef:15:6a:4e:35",
+   "fabricante": "TP-Link",
+   "padre": "ap-unifi",
+   "punteado": true,
+   "enlace": "WiFi UniFi"
+  },
+  {
+   "id": "imac",
+   "nombre": "imac",
+   "tipo": "pc",
+   "ip": "192.168.1.187",
+   "padre": "extensor",
+   "agente": true,
+   "enlace": "WiFi",
+   "punteado": true,
+   "ssh": "ssh imac"
+  },
+  {
+   "id": "disp-228",
+   "nombre": "Fire TV",
+   "tipo": "iot",
+   "ip": "192.168.1.228",
+   "padre": "extensor",
+   "enlace": "WiFi",
+   "punteado": true,
+   "fabricante": "Amazon Fire TV",
+   "apagable": true,
+   "tcp": [
+    8009
+   ]
+  },
+  {
+   "id": "esp-156",
+   "nombre": "ESP32 .156",
+   "tipo": "iot",
+   "ip": "192.168.1.156",
+   "mac": "58:8c:81:a4:8a:00",
+   "fabricante": "Espressif",
+   "padre": "wifi-router",
+   "punteado": true
+  },
+  {
+   "id": "esp-192",
+   "nombre": "ESP32 .192",
+   "tipo": "iot",
+   "ip": "192.168.1.192",
+   "mac": "58:8c:81:8c:68:c0",
+   "fabricante": "Espressif",
+   "padre": "wifi-router",
+   "punteado": true
+  },
+  {
+   "id": "esp-212",
+   "nombre": "ESP32 .212",
+   "tipo": "iot",
+   "ip": "192.168.1.212",
+   "mac": "94:a9:90:6d:4c:c4",
+   "fabricante": "Espressif",
+   "padre": "wifi-router",
+   "punteado": true
+  },
+  {
+   "id": "amazon-175",
+   "nombre": "Amazon .175",
+   "tipo": "iot",
+   "ip": "192.168.1.175",
+   "mac": "4c:60:ad:68:fb:0e",
+   "fabricante": "Amazon (Fire TV / Echo)",
+   "padre": "wifi-router",
+   "punteado": true,
+   "tcp": [
+    8009
+   ]
+  },
+  {
+   "id": "tapo-198",
+   "nombre": "TP-Link .198",
+   "tipo": "iot",
+   "ip": "192.168.1.198",
+   "mac": "40:ed:00:60:5b:db",
+   "fabricante": "TP-Link (Tapo)",
+   "padre": "wifi-router",
+   "punteado": true
+  },
+  {
+   "id": "tapo-233",
+   "nombre": "TP-Link .233",
+   "tipo": "iot",
+   "ip": "192.168.1.233",
+   "mac": "50:3d:d1:78:5b:1b",
+   "fabricante": "TP-Link (Tapo)",
+   "padre": "wifi-router",
+   "punteado": true
+  },
+  {
+   "id": "agentes",
+   "nombre": "agentes",
+   "tipo": "lxc",
+   "ip": "192.168.1.238",
+   "padre": "dl380",
+   "agente": true,
+   "ssh": "ssh agentes",
+   "so": "LXC Debian 13 · agentes IA y automatizaciones",
+   "descripcion": "LXC CT 119 en proxmox2 · oficina de agentes con Claude y centralita de Telegram (:8097). Radar de versiones: /opt/agentes/radar, timer 09:00 → Telegram; lee /api/versiones del panel con su token. Wazuh 027."
+  },
+  {
+   "id": "taller",
+   "nombre": "taller",
+   "tipo": "lxc",
+   "ip": "192.168.1.241",
+   "padre": "dl380",
+   "agente": true,
+   "ssh": "ssh taller",
+   "so": "LXC Debian 13 · desarrolladores de la oficina",
+   "descripcion": "LXC CT 122 en proxmox2 · taller de código sin claves de producción, aislado de la LAN salvo la oficina y el DNS"
+  },
+  {
+   "id": "casa",
+   "nombre": "casa",
+   "tipo": "lxc",
+   "ip": "192.168.1.240",
+   "padre": "dl380",
+   "agente": true,
+   "ssh": "ssh casa",
+   "so": "LXC Debian 13 · Home Assistant (Docker)",
+   "descripcion": "LXC CT 120 en proxmox2 · Home Assistant 2026.11 en /opt/homeassistant (mudado de work 2026-11-05). Wazuh 028."
+  },
+  {
+   "id": "mirador",
+   "nombre": "mirador",
+   "tipo": "lxc",
+   "ip": "192.168.1.239",
+   "padre": "dl380",
+   "agente": true,
+   "ssh": "ssh mirador",
+   "so": "LXC Debian 13 · Mirador (tablet)",
+   "descripcion": "LXC CT 121 en proxmox2 · servidor de la tablet /opt/mirador :8787, siempre encendido; lo de work se lo pide a work y lo enciende por WoL. Wazuh 029."
+  },
+  {
+   "id": "forgejo",
+   "nombre": "forgejo",
+   "tipo": "lxc",
+   "ip": "192.168.1.242",
+   "padre": "dl380",
+   "agente": true,
+   "ssh": "ssh forgejo",
+   "so": "LXC Debian 13 · Forgejo 17.0.1",
+   "descripcion": "LXC CT 123 en el DL380 · git privado de casa, copia diaria al disco externo"
+  },
+  {
+   "id": "qbit",
+   "nombre": "qbit",
+   "tipo": "lxc",
+   "ip": "192.168.1.243",
+   "padre": "dl380",
+   "agente": true,
+   "ssh": "ssh qbit",
+   "so": "LXC Debian 13 · qBittorrent 5.3.0 (Docker, /srv/qbittorrent), descargas en /srv/descargas",
+   "web": "http://192.168.1.243:8090",
+   "descripcion": "LXC CT 124 · descargas siempre encendidas; volumen de 200 GB en local-lvm sin copia (backup=0). Desde 2026-11-12 (antes en work)."
+  },
+  {
+   "id": "vsw-lab",
+   "nombre": "vmbr1 · LAB aislado",
+   "tipo": "vswitch",
+   "padre": "dl380",
+   "enlace": "interno, sin NIC",
+   "red": "10.30.0.0/24",
+   "descripcion": "Bridge del DL380 sin puerto físico. El host da DHCP/DNS (dnsmasq .100-.199, DNS 1.1.1.1) y NAT solo hacia Internet; nftables impide que el laboratorio llegue a la LAN, al host o a los CT. work entra por ruta estática (10.30.0.0/24 y 10.10.10.0/24 vía 192.168.1.235). Puerta de enlace 10.30.0.1."
+  },
+  {
+   "id": "vsw-lpic2",
+   "nombre": "vmbr2 · LPIC-2 interna",
+   "tipo": "vswitch",
+   "padre": "dl380",
+   "enlace": "interno, sin NIC",
+   "red": "10.10.10.0/24",
+   "descripcion": "Bridge interno sin IP en el host. lpic2-srv (10.10.10.1) hace de router/NAT; sin DHCP ni DNS: se montan en clase (bind, dhcpd…). Los clientes salen a Internet por lpic2-srv."
+  },
+  {
+   "id": "lpic1-deb",
+   "nombre": "lpic1-deb",
+   "tipo": "vm",
+   "ip": "10.30.0.60",
+   "ping": false,
+   "padre": "vsw-lab",
+   "so": "Debian 13 · VM 200",
+   "ssh": "ssh lpic1-deb",
+   "apagable": true,
+   "grupo": "Lab LPI"
+  },
+  {
+   "id": "lpic1-rpm",
+   "nombre": "lpic1-rpm",
+   "tipo": "vm",
+   "ip": "10.30.0.61",
+   "ping": false,
+   "padre": "vsw-lab",
+   "so": "AlmaLinux 10 · VM 201",
+   "ssh": "ssh lpic1-rpm",
+   "apagable": true,
+   "grupo": "Lab LPI"
+  },
+  {
+   "id": "lpic1-suse",
+   "nombre": "lpic1-suse",
+   "tipo": "vm",
+   "ip": "10.30.0.62",
+   "ping": false,
+   "padre": "vsw-lab",
+   "so": "openSUSE Leap 16 · VM 202",
+   "ssh": "ssh lpic1-suse",
+   "apagable": true,
+   "grupo": "Lab LPI"
+  },
+  {
+   "id": "lpic2-srv",
+   "nombre": "lpic2-srv",
+   "tipo": "vm",
+   "ip": "10.30.0.63",
+   "ip_extra": "10.10.10.1 (vmbr2)",
+   "ping": false,
+   "padre": "vsw-lab",
+   "so": "Debian 13 · router LAB · VM 203",
+   "ssh": "ssh lpic2-srv",
+   "apagable": true,
+   "grupo": "Lab LPI"
+  },
+  {
+   "id": "lpic2-cli-deb",
+   "nombre": "lpic2-cli-deb",
+   "tipo": "vm",
+   "ip": "10.10.10.11",
+   "ping": false,
+   "padre": "vsw-lpic2",
+   "so": "Debian 13 · VM 204",
+   "ssh": "ssh lpic2-cli-deb",
+   "apagable": true,
+   "grupo": "Lab LPI"
+  },
+  {
+   "id": "lpic2-cli-rpm",
+   "nombre": "lpic2-cli-rpm",
+   "tipo": "vm",
+   "ip": "10.10.10.12",
+   "ping": false,
+   "padre": "vsw-lpic2",
+   "so": "AlmaLinux 10 · VM 205",
+   "ssh": "ssh lpic2-cli-rpm",
+   "apagable": true,
+   "grupo": "Lab LPI"
+  },
+  {
+   "id": "vsw-lab2901",
+   "nombre": "vmbr3 · LAB-2901",
+   "tipo": "vswitch",
+   "padre": "dl380",
+   "enlace": "nic0 · Gi3/0/4 · VLAN 20",
+   "red": "10.20.0.0/24",
+   "descripcion": "Bridge del DL380 sobre nic0 (sin IP en el host), unido a la VLAN 20 del 3650. El router 2901 (10.20.0.1) da DHCP .100-.199 y NAT hacia Internet. Camino desde work: ruta 10.20.0.0/24 vía 192.168.1.2."
+  },
+  {
+   "tipo": "vm",
+   "ping": false,
+   "padre": "vsw-lab2901",
+   "grupo": "Lab Windows",
+   "id": "winsrv-ad",
+   "nombre": "winsrv-ad",
+   "ip": "10.20.0.10",
+   "so": "Windows Server 2025 eval · VM 210",
+   "ssh": "winsrv",
+   "via": "RDP · usuario labadmin · clave en ~/.config/lab-windows.env"
+  },
+  {
+   "tipo": "vm",
+   "ping": false,
+   "padre": "vsw-lab2901",
+   "grupo": "Lab Windows",
+   "id": "win11-lab",
+   "nombre": "win11-lab",
+   "ip": "10.20.0.20",
+   "so": "Windows 11 Pro · VM 211",
+   "ssh": "win11",
+   "via": "RDP · usuario labadmin · clave en ~/.config/lab-windows.env"
+  }
+ ],
+ "enlaces": [
+  {
+   "a": "vps",
+   "b": "vpn",
+   "etiqueta": "WireGuard",
+   "punteado": true
+  },
+  {
+   "a": "work",
+   "b": "wifi-router",
+   "etiqueta": "Wi-Fi reserva · .176",
+   "punteado": true
+  },
+  {
+   "a": "cisco-2901",
+   "b": "cisco-3650",
+   "etiqueta": "Cobre Gi0/1 → Gi3/0/12 · VLAN 20",
+   "tipo": "fisico",
+   "clase": "vlan20"
+  },
+  {
+   "a": "dl380",
+   "b": "cisco-3650",
+   "etiqueta": "NIC 0 · Gi3/0/4 · VLAN 20",
+   "tipo": "fisico",
+   "clase": "vlan20"
+  },
+  {
+   "a": "dl380",
+   "b": "cisco-3650",
+   "etiqueta": "iLO · Gi3/0/22",
+   "tipo": "fisico"
+  },
+  {
+   "a": "lpic2-srv",
+   "b": "vsw-lpic2",
+   "etiqueta": "10.10.10.1",
+   "tipo": "virtual"
+  },
+  {
+   "a": "vsw-lab2901",
+   "b": "cisco-2901",
+   "etiqueta": "VLAN 20 · 10.20.0.0/24 (Gi0/1 ↔ Gi3/0/12)",
+   "tipo": "fisico",
+   "clase": "vlan20"
+  }
+ ]
+}

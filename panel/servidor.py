@@ -69,6 +69,7 @@ class Json:
 
 CONFIG = Json("config.json", {})
 AGENTES = Json("agentes.json", {})
+REDES = Json("redes.json", [])
 TOPO = Json("topologia.json", {"nodos": [], "enlaces": []})
 EXPUESTO = Json("expuesto.json", {"entradas": []})  # lo que está abierto a Internet (lo escribe agente/expuesto.py)
 ILO_CRED = Json("ilo.json", {})
@@ -707,7 +708,7 @@ def estado():
     servicios = [{"nombre": g["nombre"], "servicios": [dict(s, estado=serv_estado.get(s["id"]), salud_host=salud_nodo.get(s.get("host")))
                                                        for s in g.get("servicios", [])]}
                  for g in SERVICIOS.get().get("grupos", [])]
-    return {"ts": int(ahora), "nodos": nodos, "enlaces": enlaces, "resumen": resumen, "servicios": servicios, "wazuh": WAZUH.get(), "expuesto": EXPUESTO.get()}
+    return {"ts": int(ahora), "nodos": nodos, "enlaces": enlaces, "redes": REDES.get(), "resumen": resumen, "servicios": servicios, "wazuh": WAZUH.get(), "expuesto": EXPUESTO.get()}
 
 
 # ---------- sesión ----------

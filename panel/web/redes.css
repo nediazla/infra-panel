@@ -1,0 +1,4 @@
+#redes { cursor: default; margin-bottom: 16px; }
+#redes table { min-width: 850px; }
+#redes td { overflow-wrap: anywhere; }
+#redes td:nth-child(2), #redes td:nth-child(3), #redes td:nth-child(4) { white-space: nowrap; }   /* CIDR, VLAN y puerta de enlace no se parten */
