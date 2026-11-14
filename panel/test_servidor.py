@@ -169,6 +169,21 @@ class EstadoProxmoxTests(unittest.TestCase):
             parche.start()
             self.addCleanup(parche.stop)
 
+    def test_velocidad_real_del_enlace_junto_al_puerto(self):
+        self.topo["nodos"] += [
+            {"id": "sw", "nombre": "Sw", "tipo": "switch"},
+            {"id": "srv", "nombre": "Srv", "tipo": "equipo", "padre": "sw", "mac": "aa:bb:cc:00:00:01"},
+            {"id": "caido", "nombre": "Caido", "tipo": "equipo", "padre": "sw", "mac": "aa:bb:cc:00:00:02"}]
+        servidor.snmp["sw"] = {"macs": {"aa:bb:cc:00:00:01": "Gi3/0/20", "aa:bb:cc:00:00:02": "Gi3/0/5"},
+            "puertos": [{"nombre": "Gi3/0/20", "up": True, "velocidad": 1000}, {"nombre": "Gi3/0/5", "up": False, "velocidad": 100}]}
+        nodos = {n["id"]: n for n in servidor.estado()["nodos"]}
+        self.assertEqual((nodos["srv"]["enlace"], nodos["srv"]["enlace_vel"]), ("Gi3/0/20", 1000))
+        self.assertEqual(nodos["caido"]["enlace_vel"], 0)   # puerto caído: sin velocidad, no se inventa una
+
+    def test_velocidad_puerto_sin_datos(self):
+        self.assertEqual(servidor.velocidad_puerto(None, "Gi1/0/1"), 0)
+        self.assertEqual(servidor.velocidad_puerto({"puertos": []}, "Gi1/0/1"), 0)
+
     def test_invitados_cuelgan_del_host_que_reporta(self):
         nodos = {n["id"]: n for n in servidor.estado()["nodos"]}
         self.assertEqual(nodos["dl380/vm100"]["padre"], "dl380")

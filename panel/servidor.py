@@ -583,6 +583,14 @@ def historia_servicios():
             "eventos": sorted(eventos, key=lambda x: -x["ts"])[:25]}
 
 
+def velocidad_puerto(sn, nombre):
+    """Mbps negociados (ifHighSpeed) de un puerto del switch, o 0 si no se sabe o el puerto está caído."""
+    for pt in (sn or {}).get("puertos", []):
+        if pt["nombre"] == nombre and pt.get("up"):
+            return pt.get("velocidad", 0)
+    return 0
+
+
 def estado():
     topo = TOPO.get()
     nodos = [dict(n) for n in topo["nodos"]]
@@ -662,10 +670,12 @@ def estado():
                 p = next((tabla[m] for m in macs_de(n) if m in tabla), None)
                 if p:
                     n["enlace"] = f'{n["cable"]} · {p}' if n.get("cable") else p   # "cable": qué boca del equipo (iLO, eth0…)
+                    n["enlace_vel"] = velocidad_puerto(sn, p)
             elif n["id"] == sid and n.get("padre") in por_id:
                 p = next((tabla[m] for m in macs_de(por_id[n["padre"]]) if m in tabla), None)
                 if p:
                     n["enlace"] = p
+                    n["enlace_vel"] = velocidad_puerto(sn, p)
     resumen = {"total": 0, "ok": 0, "critico": 0, "aviso": 0, "info": 0}
     ahora = time.time()
     for n in nodos:

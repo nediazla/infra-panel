@@ -242,6 +242,10 @@ function pintarTopologia() {
   const fase = (dur) => -(ahora % dur).toFixed(2);   // desfase negativo: la animación sigue por donde iba
   const pl = (id) => [pos[id].x + W / 2, pos[id].y];   // punto del equipo en el plano
   let zonas = "", halos = "", cables = "", luces = "", etqC = "", equipos = "", etqs = "", i = 0;
+  // velocidad negociada del puerto (Mbps → "1G"): clase de grosor y texto de la etiqueta
+  const velTxt = (m) => (m >= 10000 ? "10G" : m >= 2500 ? "2.5G" : m >= 1000 ? "1G" : m >= 100 ? "100M" : m > 0 ? "10M" : "");
+  const velCls = (m) => (m > 0 ? ` vel-${m >= 10000 ? 10000 : m >= 2500 ? 2500 : m >= 1000 ? 1000 : 100}` : "");
+  const conVel = (et, m) => (et && velTxt(m) ? `${et} · ${velTxt(m)}` : et);
   const cable = (ruta, cls, n, et) => {
     const id = `c${i++}`, { d, largo, medio } = trazo(ruta);
     halos += `<path class="cab-halo ${cls}" d="${d}"/>`;
@@ -285,7 +289,7 @@ function pintarTopologia() {
     const ruta = b.tronco != null   // rejilla: baja por la troncal de la columna y entra de lado
       ? [[ax, ay], [ax, (ay + b.y0) / 2], [b.tronco, (ay + b.y0) / 2], [b.tronco, by], [bx, by]]
       : [[ax, ay], [ax, (ay + by) / 2], [bx, (ay + by) / 2], [bx, by]];
-    cable(ruta, cls, n, n.enlace);
+    cable(ruta, cls + velCls(n.enlace_vel), n, conVel(n.enlace, n.enlace_vel));
   }
   // enlaces extra (túnel WireGuard, 2º cable…): codo a mitad de X; varios entre el mismo par, separados
   const repes = {};
@@ -293,7 +297,7 @@ function pintarTopologia() {
     if (!pos[e.a] || !pos[e.b]) return;
     const par = [e.a, e.b].sort().join("|"), k = repes[par] = (repes[par] ?? -1) + 1;
     const [ax, ay] = pl(e.a), [bx, by] = pl(e.b), off = k * 16, mx = (ax + bx) / 2 + off;
-    cable([[ax + off * .3, ay], [mx, ay], [mx, by], [bx + off * .3, by]], `${e.tipo || "inalambrico"} activo ${e.punteado ? "punteado" : ""} ${e.clase || ""}`, null, e.etiqueta);
+    cable([[ax + off * .3, ay], [mx, ay], [mx, by], [bx + off * .3, by]], `${e.tipo || "inalambrico"} activo ${e.punteado ? "punteado" : ""} ${e.clase || ""}${velCls(e.velocidad_mbps)}`, null, conVel(e.etiqueta, e.velocidad_mbps));
   });
   // equipos del fondo hacia delante; etiquetas encima de todo
   for (const n of [...nodos].filter((n) => pos[n.id]).sort((a, b) => ISO(...pl(a.id))[1] - ISO(...pl(b.id))[1])) {
