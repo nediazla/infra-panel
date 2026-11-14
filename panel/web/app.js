@@ -945,8 +945,24 @@ const COMANDOS_HOST = [
     ["~/infra-panel/proxmox.sh proxmox2 encender", "Encender por Wake-on-LAN desde work"],
   ]],
 ];
+// Comandos del laboratorio LPI (VMs 200-205 en el DL380, red aislada vmbr1/vmbr2), ejecutados desde work.
+const COMANDOS_LAB = [
+  ["Laboratorio LPI", [
+    ["~/lab-lpi/lab.sh estado", "Ver qué VMs están encendidas"],
+    ["~/lab-lpi/lab.sh encender lpic1", "Encender solo las de LPIC-1 (deb/rpm/suse)"],
+    ["~/lab-lpi/lab.sh encender lpic2", "Encender el router lpic2-srv y sus 2 clientes"],
+    ["~/lab-lpi/lab.sh encender", "Encender las 6"],
+    ["~/lab-lpi/lab.sh apagar", "Apagar las 6 (apagado ordenado)"],
+    ["~/lab-lpi/lab.sh limpiar", "Volver todas al snapshot 'limpio' (borra lo hecho en clase)"],
+    ["~/lab-lpi/lab.sh snapshot", "Apagar, rehacer el snapshot 'limpio' con el estado actual y volver a encender"],
+  ]],
+];
 function comandosHost() {
   return `<div class="comandos">${COMANDOS_HOST.map(([t, cmds]) => `<div class="bloque-cmd"><h3>${esc(t)}</h3>${cmds.map(([c, d]) =>
+    `<div class="cmd"><code>${esc(c)}</code><button class="copiar" data-copiar="${esc(c)}">Copiar</button><span class="ayuda">${esc(d)}</span></div>`).join("")}</div>`).join("")}</div>`;
+}
+function comandosLab() {
+  return `<div class="comandos">${COMANDOS_LAB.map(([t, cmds]) => `<div class="bloque-cmd"><h3>${esc(t)}</h3>${cmds.map(([c, d]) =>
     `<div class="cmd"><code>${esc(c)}</code><button class="copiar" data-copiar="${esc(c)}">Copiar</button><span class="ayuda">${esc(d)}</span></div>`).join("")}</div>`).join("")}</div>`;
 }
 
@@ -968,7 +984,7 @@ function pintarAccesos() {
       { t: "IP", f: (n) => `<span class="mono">${esc(n.ip || n.reporte?.ips?.[0]?.ip?.split("/")[0] || "")}${n.ip_extra ? ` · ${esc(n.ip_extra)}` : ""}</span>` },
       { t: "Red", f: (n) => esc(red(n)) },
       { t: "Acceso", f: (n) => `<code>${esc(n.ssh)}</code> <button class="copiar" data-copiar="${esc(n.ssh)}">Copiar</button>${n.via ? ` <span class="ayuda">${esc(n.via)}</span>` : ""}${n.web ? ` · <a href="${esc(n.web)}" target="_blank" rel="noopener">web</a>` : ""}` },
-    ], lista.sort((a, b) => a.nombre.localeCompare(b.nombre))) + (g === "Infraestructura" ? comandosHost() : "")).join("") +
+    ], lista.sort((a, b) => a.nombre.localeCompare(b.nombre))) + (g === "Infraestructura" ? comandosHost() : g === "Lab LPI" ? comandosLab() : "")).join("") +
     `<div class="nota">Los alias <code>ssh &lt;nombre&gt;</code> están en <code>~/.ssh/config</code> de <b>work</b>.</div>`;
   $("#accesos").querySelectorAll("[data-copiar]").forEach((b) => b.addEventListener("click", () => copiar(b.dataset.copiar, b)));
   $("#accesos").querySelectorAll("[data-abrir]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); abrir(a.dataset.abrir); }));
