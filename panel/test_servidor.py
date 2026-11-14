@@ -159,6 +159,7 @@ class EstadoProxmoxTests(unittest.TestCase):
                 "macs": [], "estado": "running", "arranque": True, "cpu": 0}]}
         for objeto, atributo, valor in (
             (servidor.TOPO, "get", lambda: self.topo),
+            (servidor.REDES, "get", lambda: []),
             (servidor.SERVICIOS, "get", lambda: {"grupos": []}),
             (servidor.WAZUH, "get", lambda: None),
             (servidor.time, "time", lambda: 1000),
@@ -168,6 +169,28 @@ class EstadoProxmoxTests(unittest.TestCase):
             parche = patch.object(objeto, atributo, valor)
             parche.start()
             self.addCleanup(parche.stop)
+
+    def test_redes_en_estado(self):
+        redes = [{"id": "lan", "vlan": None}]
+        with patch.object(servidor.REDES, "get", return_value=redes):
+            self.assertEqual(servidor.estado()["redes"], redes)
+
+    def test_api_estado_incluye_redes(self):
+        h = object.__new__(servidor.H)
+        h.path = "/api/estado"
+        h.headers = {}
+        respuestas = []
+        h.responder = lambda codigo, cuerpo: respuestas.append((codigo, cuerpo))
+        redes = [{"id": "lan", "nombre": "LAN", "vlan": None}]
+        with patch.object(servidor, "sesion_valida", return_value=True), patch.object(servidor.REDES, "get", return_value=redes):
+            h.do_GET()
+        self.assertEqual(respuestas[0][0], 200)
+        self.assertEqual(respuestas[0][1]["redes"], redes)
+
+    def test_redes_ausentes(self):
+        with tempfile.TemporaryDirectory() as carpeta, patch.object(servidor, "DATOS", carpeta):
+            with patch.object(servidor, "REDES", servidor.Json("redes.json", [])):
+                self.assertEqual(servidor.estado()["redes"], [])
 
     def test_invitados_cuelgan_del_host_que_reporta(self):
         nodos = {n["id"]: n for n in servidor.estado()["nodos"]}

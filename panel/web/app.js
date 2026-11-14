@@ -1469,6 +1469,7 @@ function pintarWazuh() {
 async function refrescar() {
   try {
     ESTADO = await api("api/estado");
+    window.pintarRedes(ESTADO.redes);
   } catch { return; }
   $("#login").hidden = true;
   $("#app").hidden = false;

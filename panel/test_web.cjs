@@ -78,3 +78,14 @@ contexto.dibujar = (_canvas, _datos, serie) => seriesGPU.push(serie);
   assert.equal(seriesGPU.map(s => s.t).join(','), 'CPU');
   console.log('OK: series GPU opcionales, ceros y límites porcentuales');
 })().catch(error => { console.error(error); process.exitCode = 1; });
+
+const tablaRedes = { innerHTML: '' };
+const ctxRedes = vm.createContext({ window: {}, document: { querySelector: () => tablaRedes } });
+vm.runInContext(fs.readFileSync(`${__dirname}/web/redes.js`, 'utf8'), ctxRedes);
+ctxRedes.window.pintarRedes([{ nombre: '<img onerror="x">', vlan: 0, uso: 'A & B' }]);
+assert.match(tablaRedes.innerHTML, /&lt;img/);
+assert.doesNotMatch(tablaRedes.innerHTML, /<img/);
+assert.match(tablaRedes.innerHTML, /<td>0<\/td>/);
+assert.match(tablaRedes.innerHTML, /A &amp; B/);
+ctxRedes.window.pintarRedes();
+assert.match(tablaRedes.innerHTML, /No hay redes configuradas/);
