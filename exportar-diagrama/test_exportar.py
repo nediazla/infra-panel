@@ -156,6 +156,57 @@ class ExportarTests(unittest.TestCase):
         self.assertIsNone(re.search(r'(?<![\w.])\.\d{1,3}\b', svg), "queda un octeto suelto tipo .156")
         self.assertIsNone(re.search(r'\((?:\s*\.\d)', svg), "queda un paréntesis con octetos tipo (.235)")
 
+    def test_ningun_cable_atraviesa_una_tarjeta(self):
+        root, cajas, _, _ = e.generar(json.loads((EJEMPLOS / 'topologia.json').read_text()), json.loads((EJEMPLOS / 'redes.json').read_text()))
+        tarjetas = [c for c in cajas if not str(c[0]).startswith('enlace-')]
+        n_cables = 0
+        for path in root.iter('{http://www.w3.org/2000/svg}path'):
+            toks = re.findall(r'[MHV]|-?\d+(?:\.\d+)?', path.get('d'))
+            x = y = 0.0; i = 0; n_cables += 1
+            while i < len(toks):
+                c = toks[i]; i += 1
+                if c == 'M': x, y = float(toks[i]), float(toks[i+1]); i += 2; continue
+                if c == 'H': nx, ny = float(toks[i]), y
+                else: nx, ny = x, float(toks[i])
+                i += 1
+                lo_x, hi_x, lo_y, hi_y = min(x, nx), max(x, nx), min(y, ny), max(y, ny)
+                for ident, bx, by, bw, bh in tarjetas:   # el interior es estricto: tocar el borde (por donde entra el cable) es válido
+                    self.assertFalse(lo_x < bx+bw and hi_x > bx and lo_y < by+bh and hi_y > by,
+                                     f'un cable ({x},{y})→({nx},{ny}) atraviesa la tarjeta {ident}')
+                x, y = nx, ny
+        self.assertGreater(n_cables, 5)
+
+    def test_varios_cables_al_mismo_servidor_se_funden_en_una_etiqueta(self):
+        topo = json.loads((EJEMPLOS / 'topologia.json').read_text())
+        dobles = [(a['a'], a['b']) for a in topo['enlaces'] for b in topo['enlaces'] if a is not b and (a['a'], a['b']) == (b['a'], b['b'])]
+        self.assertTrue(dobles, 'los datos de ejemplo deben tener dos cables entre el mismo par (dl380 ↔ cisco-3650)')
+        root, _, textos, _ = e.generar(topo, json.loads((EJEMPLOS / 'redes.json').read_text()))
+        self.assertIn('2×1G', [t[0] for t in textos])
+
+    def test_los_cables_casi_no_se_cruzan_entre_si(self):
+        """Métrica de legibilidad: cruces propios (perpendiculares, estrictos) entre cables distintos. La v2 anterior tenía 22; esta, 3."""
+        root, _, _, _ = e.generar(json.loads((EJEMPLOS / 'topologia.json').read_text()), json.loads((EJEMPLOS / 'redes.json').read_text()))
+        caminos = []
+        for path in root.iter('{http://www.w3.org/2000/svg}path'):
+            toks = re.findall(r'[MHV]|-?\d+(?:\.\d+)?', path.get('d')); x = y = 0.0; i = 0; segs = []
+            while i < len(toks):
+                c = toks[i]; i += 1
+                if c == 'M': x, y = float(toks[i]), float(toks[i+1]); i += 2; continue
+                nx, ny = (float(toks[i]), y) if c == 'H' else (x, float(toks[i])); i += 1
+                segs.append((x, y, nx, ny)); x, y = nx, ny
+            caminos.append(segs)
+        cruces = 0
+        for a in range(len(caminos)):
+            for b in range(a + 1, len(caminos)):
+                for x1, y1, x2, y2 in caminos[a]:
+                    for u1, v1, u2, v2 in caminos[b]:
+                        h1, h2 = y1 == y2, v1 == v2
+                        if h1 == h2: continue   # paralelos o coincidentes (tronco común): no es un cruce
+                        (hx1, hx2, hy), (vx, vy1, vy2) = ((min(x1, x2), max(x1, x2), y1), (u1, min(v1, v2), max(v1, v2))) if h1 \
+                            else ((min(u1, u2), max(u1, u2), v1), (x1, min(y1, y2), max(y1, y2)))
+                        cruces += hx1 < vx < hx2 and vy1 < hy < vy2
+        self.assertLessEqual(cruces, 5, f'{cruces} cruces entre cables: el diagrama vuelve a enredarse')
+
 
 if __name__ == '__main__':
     unittest.main()

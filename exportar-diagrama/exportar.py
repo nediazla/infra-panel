@@ -167,15 +167,40 @@ def generar(topo, redes=None, sin_ips=False, vista='completa'):
     texto('TOPOLOGÍA · '+vista.upper(),40,32,lienzo,22)
     red = [n for n in nodos if n.get('tipo') in ('internet','router','switch','wifi','extensor')]
     red.sort(key=lambda n: (len(cadena(n['id'])), nodos.index(n)))
-    # Dos filas como máximo para el ejemplo; los canales discurren sobre cada fila.
+    hosts=[h for h in nodos if h.get('tipo')=='hipervisor']
+    ids_red={n['id'] for n in red}
+    ids_host={h['id'] for h in hosts}
+    # Enlaces implícitos (padre → hijo) además de los declarados.
+    pares={frozenset((e['a'],e['b'])) for e in enlaces}
+    for n in nodos:
+        if n.get('padre') and frozenset((n['id'],n['padre'])) not in pares:
+            enlaces.append({'a':n['padre'],'b':n['id'],'punteado':n.get('punteado'), 'tipo':n.get('tipo','')})
+    filas=[red[i:i+7] for i in range(0,len(red),7)]
+    pos_fila={n['id']:(fi,ci) for fi,f in enumerate(filas) for ci,n in enumerate(f)}
+    # Arcos entre equipos no contiguos de una misma fila: el nivel más bajo libre, para que los cortos queden dentro de los largos.
+    niveles,usos={},{}
+    for fi in range(len(filas)):
+        saltos=sorted({tuple(sorted((pos_fila[e['a']][1],pos_fila[e['b']][1]))) for e in enlaces
+                       if e['a'] in pos_fila and e['b'] in pos_fila and pos_fila[e['a']][0]==pos_fila[e['b']][0]==fi
+                       and abs(pos_fila[e['a']][1]-pos_fila[e['b']][1])>1}, key=lambda t:(t[1]-t[0],t[0]))
+        ocupados={}
+        for i,j in saltos:
+            nv=0
+            while any(not (j<a or b<i) for a,b in ocupados.get(nv,[])): nv+=1
+            ocupados.setdefault(nv,[]).append((i,j)); niveles[(fi,i,j)]=nv
+        for e in enlaces:
+            a,b=e['a'],e['b']
+            if a in pos_fila and b in pos_fila and pos_fila[a][0]==pos_fila[b][0]==fi and abs(pos_fila[a][1]-pos_fila[b][1])>1:
+                usos[a]=usos.get(a,0)+1; usos[b]=usos.get(b,0)+1
     y=70
-    for inicio in range(0,len(red),7):
-        fila=red[inicio:inicio+7]
-        yy=y+len(fila)*12+24
+    fila_top,fila_fondo=[],[]
+    for fi,fila in enumerate(filas):
+        nivs=[v+1 for (f,_,_),v in niveles.items() if f==fi]
+        yy=y+28+26*max(nivs,default=0)
         alturas=[tarjeta(n,40+i*305,yy,275) for i,n in enumerate(fila)]
+        fila_top.append(yy); fila_fondo.append(yy+max(alturas,default=0))
         y=yy+max(alturas,default=0)+40
     red_fin=y
-    hosts=[n for n in nodos if n.get('tipo')=='hipervisor']
     invitados={h['id']:[n for n in nodos if n['id']!=h['id'] and h['id'] in cadena(n['id'])[1:]] for h in hosts}
     y+=100
     for inicio in range(0,len(hosts),1):
@@ -192,6 +217,8 @@ def generar(topo, redes=None, sin_ips=False, vista='completa'):
                 lxc=sum(n.get('tipo')=='lxc' for n in hijos)
                 vm=sum(n.get('tipo')=='vm' for n in hijos)
                 yy=lineas(f'{lxc} contenedores · {vm} VM',hc,yy)+12
+            elif not hijos:
+                yy=lineas('sin máquinas registradas en la topología',hc,yy)+4
             else:
                 # Una sección por puente virtual y grupo; invitados directos también agrupados.
                 secciones={}
@@ -237,39 +264,66 @@ def generar(topo, redes=None, sin_ips=False, vista='completa'):
         for j in range(0,len(otros),6):
             hs=[tarjeta(n,40+i*355,y,330) for i,n in enumerate(otros[j:j+6])]
             y+=max(hs)+14
-    # Solo enlaces entre equipos de red o entre red e hipervisor.
-    pares={frozenset((e['a'],e['b'])) for e in enlaces}
-    for n in nodos:
-        if n.get('padre') and frozenset((n['id'],n['padre'])) not in pares:
-            enlaces.append({'a':n['padre'],'b':n['id'],'punteado':n.get('punteado'), 'tipo':n.get('tipo','')})
-    ids_red={n['id'] for n in red}
-    ids_host={h['id'] for h in hosts}
+    # Cables: vecinos de la cadena → segmento recto; saltos → arcos anidados sobre la fila; servidores → un tronco común por la izquierda.
     contador=0
-    for e in enlaces:
-        a,b=e['a'],e['b']
-        if not ((a in ids_red and b in ids_red) or (a in ids_host and b in ids_red) or (b in ids_host and a in ids_red)):
-            continue
-        if a in ids_host:
-            a,b=b,a
-        ca,cb=posiciones[a],posiciones[b]
+    def trazo(e,d,lx,ly,texto_etiqueta=None,ancho_et=50):
+        nonlocal contador
         g,color,label=velocidad(e)
+        label=texto_etiqueta or label
         dash=e.get('punteado') or re.search(r'wifi|wi-fi|inal[aá]mbr|extensor',str(e.get('tipo','')),re.I)
-        ax=ca[1]+20+contador*9
-        bx=cb[1]+200+contador*120 if b in ids_host else cb[1]+20+contador*9
-        if b in ids_host:
-            # Sale por arriba hasta el margen izquierdo, baja fuera de las tarjetas.
-            lane=cb[2]-16-(contador%3)*10
-            d=f'M {ax} {ca[2]} V {ca[2]-12-contador*9} H 16 V {lane} H {bx} V {cb[2]}'
-            lx,ly=bx+8,lane-4
-        else:
-            lane=min(ca[2],cb[2])-16-contador*9
-            d=f'M {ax} {ca[2]} V {lane} H {bx} V {cb[2]}'
-            lx,ly=(ax+bx)/2,lane-4
         elemento('path',d=d,stroke=color,stroke_width=g,fill='none',stroke_dasharray='5 5' if dash else 'none')
-        etiqueta = (f'enlace-{contador}', lx-2, ly-16, 50, 20)
+        etiqueta=(f'enlace-{contador}', lx-2, ly-16, ancho_et, 20)
         cajas.append(etiqueta)
         texto(label,lx,ly,etiqueta,12)
         contador+=1
+    vistos={}
+    buses={}
+    for e in enlaces:
+        a,b=e['a'],e['b']
+        if a in pos_fila and b in pos_fila:
+            (fa,ia),(fb,ib)=pos_fila[a],pos_fila[b]
+            if fa==fb and abs(ia-ib)==1:
+                izq,der=(a,b) if ia<ib else (b,a)
+                li,ld=posiciones[izq],posiciones[der]
+                hueco=ld[1]-(li[1]+li[3]); texto_e=velocidad(e)[2]; ancho_e=len(texto_e)*8+6
+                cy=fila_top[fa]+30
+                if ancho_e<=hueco-2:   # cabe en el hueco entre las dos tarjetas: la etiqueta va pegada a su línea
+                    trazo(e,f'M {li[1]+li[3]} {cy} H {ld[1]}',li[1]+li[3]+(hueco-ancho_e)/2+2,cy-5,None,ancho_e)
+                else:
+                    trazo(e,f'M {li[1]+li[3]} {cy} H {ld[1]}',(li[1]+li[3]+ld[1])/2-10,fila_top[fa]-6)
+            elif fa==fb:
+                i,j=sorted((ia,ib))
+                lane=fila_top[fa]-30-26*niveles[(fa,i,j)]
+                xs=[]
+                for n in (a,b):
+                    pn=posiciones[n]; k=vistos.get(n,0); vistos[n]=k+1
+                    xs.append(pn[1]+pn[3]/2+(k-(usos[n]-1)/2)*12)
+                top=fila_top[fa]
+                trazo(e,f'M {xs[0]} {top} V {lane} H {xs[1]} V {top}',(xs[0]+xs[1])/2-10,lane-4)
+            else:   # filas distintas: de la de arriba a la de abajo por el hueco que las separa
+                alto,bajo=sorted((fa,fb))
+                a,b=(a,b) if fa<fb else (b,a)
+                pa,pb=posiciones[a],posiciones[b]
+                midy=(fila_fondo[alto]+fila_top[bajo])/2
+                ax,bx=pa[1]+pa[3]/2,pb[1]+pb[3]/2
+                trazo(e,f'M {ax} {pa[2]+pa[4]} V {midy} H {bx} V {pb[2]}',(ax+bx)/2-10,midy-4)
+        elif (a in pos_fila and b in ids_host) or (b in pos_fila and a in ids_host):
+            red_id,host=(a,b) if a in pos_fila else (b,a)
+            buses.setdefault(red_id,[]).append((e,host))
+    # Troncos hacia los servidores: sale del equipo de red, recorre el margen izquierdo y entra por el lado de cada tarjeta.
+    for gi,(red_id,lista) in enumerate(buses.items()):
+        pa=posiciones[red_id]; ax=pa[1]+pa[3]/2; fondo=pa[2]+pa[4]
+        busy=fila_fondo[pos_fila[red_id][0]]+14+10*gi
+        porhost={}
+        for e,host in lista:
+            porhost.setdefault(host,[]).append(e)
+        for host,es in porhost.items():
+            ph=posiciones[host]; yh=ph[2]+26
+            cuenta={}
+            for x in es:
+                l=velocidad(x)[2]; cuenta[l]=cuenta.get(l,0)+1
+            etiqueta='+'.join(f'{n}×{l}' if n>1 else l for l,n in cuenta.items())   # varios cables al mismo servidor: «2×1G»
+            trazo(max(es,key=lambda x:velocidad(x)[0]),f'M {ax} {fondo} V {busy} H 20 V {yh} H {ph[1]}',26,ph[2]-10,etiqueta)
     y+=20
     texto('ENLACES · gris fino: 1G sin dato · discontinuo: inalámbrico',40,y+20,lienzo)
     for i,v in enumerate((100,1000,2500,10000)):
