@@ -956,6 +956,20 @@ const COMANDOS_LAB = [
     ["~/lab-lpi/lab.sh limpiar", "Volver todas al snapshot 'limpio' (borra lo hecho en clase)"],
     ["~/lab-lpi/lab.sh snapshot", "Apagar, rehacer el snapshot 'limpio' con el estado actual y volver a encender"],
   ]],
+  ["Laboratorio Windows / Active Directory (red LAB-2901)", [
+    ["winsrv", "Escritorio remoto (RDP) a Windows Server 2025, 10.20.0.10, usuario labadmin"],
+    ["win11", "Escritorio remoto (RDP) a Windows 11 Pro, 10.20.0.20, usuario labadmin"],
+    ["lab-win estado", "Ver qué VMs Windows están encendidas y sus snapshots"],
+    ["lab-win encender", "Encender las 2 (o: lab-win encender winsrv / win11)"],
+    ["lab-win apagar", "Apagar las 2 (apagado ordenado)"],
+    ["lab-win limpiar", "Volver al snapshot 'limpio' y encender (borra lo hecho en clase)"],
+    ["lab-win snapshot", "Rehacer el snapshot 'limpio' con el estado actual (p. ej. con el rol AD ya instalado)"],
+  ]],
+  ["Cisco (3650 y 2901)", [
+    ["ssh sw3650", "Switch 3650 por SSH (usuario admin; contraseña en ~/.cisco-2901, sin clave pública)"],
+    ["ssh r2901", "Router 2901 por SSH (solo SSH, sin web)"],
+    ["https://192.168.1.3", "Web del 3650 (usuario admin; certificado autofirmado, aceptar el aviso)"],
+  ]],
 ];
 function comandosHost() {
   return `<div class="comandos">${COMANDOS_HOST.map(([t, cmds]) => `<div class="bloque-cmd"><h3>${esc(t)}</h3>${cmds.map(([c, d]) =>
