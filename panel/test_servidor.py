@@ -197,6 +197,12 @@ class EstadoProxmoxTests(unittest.TestCase):
         self.assertEqual(nodos["dl380"]["gpus"], [gpu])
         self.assertNotIn("gpus", nodos["proxmox2"])
 
+    def test_expuesto_por_defecto_vacio_y_con_datos(self):
+        self.assertEqual(servidor.estado()["expuesto"], {"entradas": []})
+        servidor.EXPUESTO.datos, servidor.EXPUESTO.mtime = {"entradas": [{"id": "x"}]}, None
+        servidor.EXPUESTO.ruta = "/nonexistente/expuesto.json"   # sin fichero devuelve el valor por defecto
+        self.assertEqual(servidor.estado()["expuesto"], {"entradas": []})
+
     def test_ilo_se_conserva_en_el_host_proxmox(self):
         servidor.ilo["dl380"] = {"error": "sin respuesta"}
         host = next(n for n in servidor.estado()["nodos"] if n["id"] == "dl380")

@@ -70,6 +70,7 @@ class Json:
 CONFIG = Json("config.json", {})
 AGENTES = Json("agentes.json", {})
 TOPO = Json("topologia.json", {"nodos": [], "enlaces": []})
+EXPUESTO = Json("expuesto.json", {"entradas": []})  # lo que está abierto a Internet (lo escribe agente/expuesto.py)
 ILO_CRED = Json("ilo.json", {})
 SERVICIOS = Json("servicios.json", {"grupos": []})
 WAZUH = Json("wazuh_resumen.json", None)   # alertas de las últimas 24 h; lo envía el contenedor wazuh cada 5 min
@@ -696,7 +697,7 @@ def estado():
     servicios = [{"nombre": g["nombre"], "servicios": [dict(s, estado=serv_estado.get(s["id"]), salud_host=salud_nodo.get(s.get("host")))
                                                        for s in g.get("servicios", [])]}
                  for g in SERVICIOS.get().get("grupos", [])]
-    return {"ts": int(ahora), "nodos": nodos, "enlaces": enlaces, "resumen": resumen, "servicios": servicios, "wazuh": WAZUH.get()}
+    return {"ts": int(ahora), "nodos": nodos, "enlaces": enlaces, "resumen": resumen, "servicios": servicios, "wazuh": WAZUH.get(), "expuesto": EXPUESTO.get()}
 
 
 # ---------- sesión ----------
