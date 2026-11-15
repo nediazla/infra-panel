@@ -9,11 +9,13 @@
 <link rel="stylesheet" href="estilo-nuevo.css">
 <link rel="stylesheet" href="topologia3d.css">
 <link rel="stylesheet" href="redes.css">
+<link rel="stylesheet" href="dashboard.css">
 </head>
 <body>
 <div id="login" hidden>
   <form id="form-login">
     <h1>Infraestructura</h1>
+    <label for="clave">Clave de acceso</label>
     <input type="password" id="clave" placeholder="Clave del panel" autocomplete="current-password" autofocus>
     <button>Entrar</button>
     <p id="login-error"></p>
@@ -46,19 +48,32 @@
 
   <main>
     <section class="vista" id="v-inicio">
+      <div class="dash-intro"><div><span class="sobrelinea">CENTRO DE OPERACIONES</span><h2>Tu infraestructura, de un vistazo.</h2><p>Estado actual, recursos y actividad de tu red.</p></div><a class="dash-enlace" href="#topologia">Explorar topología ↗</a></div>
+      <div id="dash-estado" class="dash-estado" role="status">Esperando datos de la infraestructura…</div>
       <div class="dash-kpis" id="kpis"></div>
-      <div class="cab-equipos dash-cab"><h3>Historial</h3><div class="rango" id="rango-dash"></div><span class="ayuda" id="dash-nota"></span></div>
+      <div class="dash-seccion"><h3>Ahora</h3><span>Lo que necesita tu atención</span></div>
+      <div class="dash-operaciones">
+        <div class="panel"><div class="d-tit"><h3>Alertas activas</h3><a href="#alertas">Ver todas ↗</a></div><div id="d-alertas"></div></div>
+        <div class="panel"><div class="d-tit"><h3>Servicios</h3><a href="#servicios">Ver servicios ↗</a><span class="ayuda">Latencia actual · disponibilidad en 24 h</span></div><div id="d-servicios"></div></div>
+        <div class="panel"><div class="d-tit"><h3>Uso de recursos</h3><span class="ayuda">Equipos con mayor carga primero</span></div><div id="d-uso"></div></div>
+        <div class="panel"><div class="d-tit"><h3>Capacidad disponible</h3><span class="ayuda">Almacenamiento, consumo y PoE</span></div><div id="d-capacidad"></div></div>
+      </div>
+      <div class="dash-seccion"><h3>GPU</h3><span>Aceleración gráfica · work e iMac</span></div>
+      <div class="dash-gpus">
+        <div class="panel"><div class="d-tit"><h3>GPU · work</h3></div><div id="d-gpu-work"></div></div>
+        <div class="panel"><div class="d-tit"><h3>GPU · iMac</h3></div><div id="d-gpu-imac"></div></div>
+      </div>
+      <div class="cab-equipos dash-cab"><h3>Actividad e histórico</h3><div class="rango" id="rango-dash"></div><span class="ayuda" id="dash-nota"></span></div>
       <div class="dash-grid">
         <div class="panel d-ancho"><div class="d-tit"><h3>CPU de cada equipo</h3><span class="ayuda">cuanto más claro, más carga · los huecos son ratos sin datos</span><div class="d-leyenda" id="leyenda-calor"></div></div><div id="d-calor"></div></div>
         <div class="panel"><div class="d-tit"><h3>Latencia a internet</h3><span class="ayuda">ping al VPS de IONOS</span></div><div id="d-ping" class="d-graf"></div></div>
         <div class="panel"><div class="d-tit"><h3>Tráfico del VPS</h3><span class="ayuda">acceso desde fuera: NASS y VPN</span></div><div id="d-trafico" class="d-graf"></div></div>
-        <div class="panel"><div class="d-tit"><h3>Capacidad</h3><span class="ayuda">almacenamiento, consumo y PoE</span></div><div id="d-capacidad"></div></div>
-        <div class="panel"><div class="d-tit"><h3>Servicios</h3><span class="ayuda">latencia ahora · disponibilidad 24 h</span></div><div id="d-servicios"></div></div>
         <div class="panel"><div class="d-tit"><h3>Alertas de Wazuh</h3><span class="ayuda">últimas 24 h, nivel 7 o más</span></div><div id="d-wazuh"></div></div>
-        <div class="panel"><div class="d-tit"><h3>Uso ahora</h3><span class="ayuda">los equipos más cargados</span></div><div id="d-uso"></div></div>
         <div class="panel"><div class="d-tit"><h3>Consumo del DL380</h3><span class="ayuda">vatios leídos del iLO</span></div><div id="d-watts" class="d-graf"></div></div>
-        <div class="panel"><div class="d-tit"><h3>Switch Cisco 3650</h3></div><div id="d-cisco"></div></div>
-        <div class="panel"><div class="d-tit"><h3>Alertas activas</h3></div><div id="d-alertas"></div></div>
+        <div class="dash-red-equipos">
+          <div class="panel"><div class="d-tit"><h3>Router Cisco 2901</h3></div><div id="d-router"></div></div>
+          <div class="panel"><div class="d-tit"><h3>Switch Cisco 3650</h3></div><div id="d-cisco"></div></div>
+        </div>
       </div>
     </section>
     <section class="vista panel topo" id="v-topologia" hidden>

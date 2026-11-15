@@ -473,3 +473,34 @@ class GpuTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MemoriaSnmpTests(unittest.TestCase):
+    def leer(self, valores):
+        with patch.object(servidor, 'walk', side_effect=lambda _ip, _com, oid: valores.get(oid, {})):
+            return servidor.leer_snmp({'ip': '192.0.2.1', 'snmp': 'test'}, None)
+
+    def valores(self):
+        return {'1.3.6.1.2.1.1': {'1.0': 'Cisco de prueba'},
+                servidor.OID['cpu5']: {'1': '0'},
+                servidor.OID['temp']: {'1': '52', '2': '22'}}
+
+    def test_memoria_pool_router(self):
+        v = self.valores()
+        v[servidor.OID['memPoolUsada']] = {'1': '25', '2': '5', '3': '999'}
+        v[servidor.OID['memPoolLibre']] = {'1': '50', '2': '20'}
+        d = self.leer(v)
+        self.assertEqual(d['mem'], 30 / 100 * 100)
+        self.assertEqual(d['cpu'], 0)
+        self.assertEqual(d['temps'], [52, 22])
+
+    def test_memoria_original_prioritaria(self):
+        v = self.valores()
+        v[servidor.OID['memUsada']] = {'1': '40'}
+        v[servidor.OID['memLibre']] = {'1': '60'}
+        v[servidor.OID['memPoolUsada']] = {'1': '90'}
+        v[servidor.OID['memPoolLibre']] = {'1': '10'}
+        self.assertEqual(self.leer(v)['mem'], 40)
+
+    def test_ausencia_no_se_convierte_en_cero(self):
+        self.assertIsNone(self.leer(self.valores())['mem'])

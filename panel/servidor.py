@@ -207,6 +207,7 @@ OID = {
     "ifOut": "1.3.6.1.2.1.31.1.1.1.10", "ifErr": "1.3.6.1.2.1.2.2.1.14",
     "cpu1": "1.3.6.1.4.1.9.9.109.1.1.1.1.7", "cpu5": "1.3.6.1.4.1.9.9.109.1.1.1.1.8",
     "memUsada": "1.3.6.1.4.1.9.9.109.1.1.1.1.12", "memLibre": "1.3.6.1.4.1.9.9.109.1.1.1.1.13",
+    "memPoolUsada": "1.3.6.1.4.1.9.9.48.1.1.1.5", "memPoolLibre": "1.3.6.1.4.1.9.9.48.1.1.1.6",
     "temp": "1.3.6.1.4.1.9.9.13.1.3.1.3", "poeTotal": "1.3.6.1.2.1.105.1.3.1.1.2", "poeUso": "1.3.6.1.2.1.105.1.3.1.1.4",
     "vlans": "1.3.6.1.4.1.9.9.46.1.3.1.1.2", "fdbPuerto": "1.3.6.1.2.1.17.4.3.1.2", "basePuerto": "1.3.6.1.2.1.17.1.4.1.2",
     "cdpId": "1.3.6.1.4.1.9.9.23.1.2.1.1.6", "cdpPuerto": "1.3.6.1.4.1.9.9.23.1.2.1.1.7",
@@ -262,6 +263,14 @@ def leer_snmp(nodo, prev):
                for k, v in cdp_id.items()]
     mem_u, mem_l = w("memUsada"), w("memLibre")
     mu, ml = sum(int(x) for x in mem_u.values() if x.isdigit()), sum(int(x) for x in mem_l.values() if x.isdigit())
+    if not mu + ml:
+        # IOS del 2901 publica RAM en CISCO-MEMORY-POOL-MIB.
+        mem_u, mem_l = w("memPoolUsada"), w("memPoolLibre")
+        comunes = mem_u.keys() & mem_l.keys()
+        pares = [(int(mem_u[k]), int(mem_l[k])) for k in comunes
+                 if mem_u[k].isdigit() and mem_l[k].isdigit()]
+        mu, ml = sum(u for u, _ in pares), sum(l for _, l in pares)
+
     cpu5 = [int(x) for x in w("cpu5").values() if x.isdigit()]
     poe_t, poe_u = w("poeTotal"), w("poeUso")
     return {

@@ -508,6 +508,20 @@ function insignias(n) {
   return out.join("");
 }
 
+function gpuEquipo(n) {
+  const g = (n.reporte?.gpus || n.gpus || [])[0];
+  if (!g) return "";
+  const puntos = PANORAMA?.hosts?.[n.id] || [];
+  const reciente = !!n.reporte?.recibido && Date.now() / 1000 - n.reporte.recibido <= 95;
+  const porcentaje = (v) => Number.isFinite(v) ? `${v.toFixed(0)}%` : "sin lectura";
+  const grafica = (k) => puntos.some((p) => Number.isFinite(p[k])) ? sparkline(puntos.map((p) => p[k]), { max: 100, color: k === "gpu" ? "var(--acento)" : "var(--ok)" }) : '<span class="ayuda">Aún no hay historial</span>';
+  const vram = Number.isFinite(g.vram_usada) && g.vram_total > 0 ? 100 * g.vram_usada / g.vram_total : null;
+  return `<div class="equipo-gpu"><div class="gpu-nombre">${esc(g.nombre)}</div>${reciente ? "" : '<div class="gpu-estado aviso">Última lectura · sin datos recientes</div>'}
+    <div class="equipo-gpu-graficas"><div><div class="gpu-etiqueta"><span>GPU</span><b>${porcentaje(g.util)}</b></div>${grafica("gpu")}</div>
+    <div><div class="gpu-etiqueta"><span>VRAM</span><b>${porcentaje(vram)}</b></div>${grafica("vram")}</div></div>
+    <div class="gpu-pie">${Number.isFinite(g.temp) ? `${g.temp.toFixed(0)} °C` : "Temperatura sin lectura"} · ${Number.isFinite(g.watts) ? `${g.watts.toFixed(1)} W` : "Consumo sin lectura"} · histórico ${RANGOS_DASH.find(([h]) => h === horasDash)?.[1] || ""}</div></div>`;
+}
+
 function pintarTarjetas() {
   $("#filtros").innerHTML = Object.entries(FILTROS).map(([k, v]) => `<button data-f="${k}" class="${k === filtro ? "activo" : ""}">${v}</button>`).join("");
   $("#filtros").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => cambiarFiltro(b.dataset.f)));
@@ -524,6 +538,7 @@ function pintarTarjetas() {
         <span class="estado"><span class="punto" style="background:${COLOR[n.salud]}"></span>${NOMBRE_SALUD[n.salud]}</span>
       </div>
       ${m && n.online ? `<div class="barras">${barra("CPU", m.cpu, n.id + ":cpu")}${barra("RAM", m.ram, n.id + ":ram")}${barra("Disco", m.disco, n.id + ":disco")}</div>` : ""}
+      ${gpuEquipo(n)}
       <div class="insignias">${insignias(n)}</div>
       ${alertas ? `<div class="t-alertas">${alertas}</div>` : ""}
     </div>`;
@@ -1075,6 +1090,7 @@ function mostrarVista() {
     animarEntrada($("#v-" + v));
     $("#titulo-vista").textContent = $(`#vistas a[data-v="${v}"] .txt`).textContent;
     if (v === "inicio") { if (PANORAMA) requestAnimationFrame(pintarGraficasInicio); ultPanorama = 0; }
+    if (v === "equipos" && Date.now() - ultPanorama > 60000) cargarPanorama();
     if (v === "red") cargarRed(true);
   }
   document.querySelectorAll(".vista").forEach((el) => (el.hidden = el.id !== "v-" + v));
@@ -1176,6 +1192,12 @@ function pintarInicio() {
   const r = ESTADO.resumen;
   const servs = (ESTADO.servicios || []).flatMap((g) => g.servicios);
   const sOk = servs.filter((s) => saludServicio(s)[0] === "ok").length;
+  const sFallo = servs.filter((s) => ["critico", "aviso"].includes(saludServicio(s)[0])).length;
+  const sSinDatos = servs.length - sOk - sFallo;
+  const nivel = r.critico || sFallo ? "critico" : r.aviso ? "aviso" : "ok";
+  const estado = $("#dash-estado");
+  estado.className = "dash-estado " + nivel;
+  estado.innerHTML = `<span class="punto"></span><div><strong>${nivel === "critico" ? "Hay incidencias que revisar" : nivel === "aviso" ? "Hay avisos pendientes" : "Sin incidencias detectadas"}</strong><span>${r.critico} alertas críticas · ${r.aviso} avisos · ${sFallo} servicios con fallo${sSinDatos ? ` · ${sSinDatos} sin estado confirmado` : ""}</span></div><a href="#${r.critico || r.aviso ? "alertas" : "servicios"}">Revisar →</a>`;
   const vms = reps.flatMap((x) => x.proxmox?.vms || []);
   const dk = reps.flatMap((x) => x.docker || []);
   const act = reps.map((x) => x.actualizaciones).filter(Boolean);
@@ -1186,7 +1208,7 @@ function pintarInicio() {
     kpi("eq", "Equipos", online, nodos.length, apagados ? `en línea · ${apagados} apagados a propósito` : "en línea", "", "equipos", sparkline(serieResumen((r) => r.online), { color: "var(--ok)" })),
     kpi("al", "Alertas", r.critico + r.aviso, null, r.critico ? `${r.critico} críticas · ${r.aviso} avisos` : r.aviso ? `${r.aviso} avisos` : "todo en orden",
       r.critico ? "critico" : r.aviso ? "aviso" : "ok", "alertas", sparkline(serieResumen((r) => r.critico + r.aviso), { color: "var(--critico)" })),
-    kpi("sv", "Servicios", sOk, servs.length, sOk < servs.length ? `${servs.length - sOk} sin responder` : "todos responden",
+    kpi("sv", "Servicios", sOk, servs.length, sFallo ? `${sFallo} con fallo${sSinDatos ? ` · ${sSinDatos} sin confirmar` : ""}` : sSinDatos ? `${sSinDatos} sin estado confirmado` : servs.length ? "todos responden" : "sin servicios configurados",
       servs.some((s) => saludServicio(s)[0] === "critico") ? "critico" : "", "servicios", sparkline(serieResumen((r) => r.sv_ok), { color: "var(--acento)" })),
     kpi("vm", "VMs y LXC", vms.filter((v) => v.estado === "running").length, vms.length, "encendidas (Proxmox)", "", "equipos"),
     kpi("dk", "Contenedores", dk.filter((c) => c.estado === "running").length, dk.length, "Docker en marcha", "", "equipos"),
@@ -1211,6 +1233,9 @@ function pintarInicio() {
   try { pintarEstadoServicios(); } catch (e) { console.error("servicios:", e); }
   try { pintarWazuh(); } catch (e) { console.error("wazuh:", e); }
 
+  pintarGpusInicio();
+  pintarRouterInicio();
+
   // switch
   const sw = ESTADO.nodos.find((n) => n.id === "cisco-3650")?.snmp;
   if (sw?.puertos) {
@@ -1234,11 +1259,51 @@ function pintarInicio() {
   $("#d-alertas").querySelectorAll("li").forEach((li) => li.addEventListener("click", () => abrir(li.dataset.id, li)));
 }
 
+function pintarGpusInicio() {
+  for (const id of ["work", "imac"]) {
+    const n = ESTADO.nodos.find((n) => n.id === id), rep = n?.reporte;
+    const gpus = rep?.gpus || n?.gpus || [];
+    const reciente = !!rep?.recibido && Date.now() / 1000 - rep.recibido <= 95;
+    const medida = (v, unidad, dec = 0) => Number.isFinite(v) ? `${v.toFixed(dec)}<small> ${unidad}</small>` : "—";
+    const mini = (k, v) => `<div class="mini"><div class="k">${k}</div><div class="v">${v}</div></div>`;
+    $("#d-gpu-" + id).innerHTML = gpus.length ?
+      `<div class="gpu-estado ${reciente ? "ok" : "aviso"}">${reciente ? "Lectura reciente" : "Sin datos recientes · última lectura"}${rep?.recibido ? ` · ${hace(rep.recibido)}` : ""}</div>` +
+      gpus.map((g) => `<div class="gpu-bloque"><div class="gpu-nombre">${esc(g.nombre)}</div><div class="minis">${[
+        mini("Uso GPU", medida(g.util, "%")),
+        mini("VRAM", Number.isFinite(g.vram_usada) && Number.isFinite(g.vram_total) ? `${(g.vram_usada / 1024).toFixed(1)}<small> / ${(g.vram_total / 1024).toFixed(1)} GiB</small>` : "—"),
+        mini("Temperatura", medida(g.temp, "°C")),
+        mini("Consumo", medida(g.watts, "W", 1)),
+      ].join("")}</div></div>`).join("") : '<div class="d-vacio">Sin datos de GPU recibidos del agente</div>';
+  }
+}
+
+function pintarRouterInicio() {
+  const router = ESTADO.nodos.find((n) => n.id === "cisco-2901");
+  const datos = router?.snmp;
+  if (!datos || datos.error) {
+    $("#d-router").innerHTML = `<div class="d-vacio">Sin datos SNMP del router${datos?.error ? ` (${esc(datos.error)})` : ""}</div>`;
+    return;
+  }
+  // Interfaces físicas del 2901: Gi0/0, Gi0/1…; excluir subinterfaces VLAN.
+  const puertos = (datos.puertos || []).filter((p) => /^(Gi|Te|Fa|Fo|Tw|Ap)\d+(?:\/\d+)+$/.test(p.nombre));
+  const temperaturas = (datos.temps || []).filter(Number.isFinite);
+  const porcentaje = (v) => Number.isFinite(v) ? `${v.toFixed(0)}<small>%</small>` : "–";
+  const mini = (k, v, sub) => `<div class="mini"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  $("#d-router").innerHTML = `<div class="minis">${[
+    mini("Interfaces activas", `${puertos.filter((p) => p.up).length}<small>/ ${puertos.length}</small>`, "con enlace físico"),
+    mini("CPU", porcentaje(datos.cpu), "media de 5 minutos"),
+    mini("Memoria", porcentaje(datos.mem), "RAM utilizada"),
+    mini("Encendido", datos.uptime == null ? "–" : duracion(datos.uptime), "desde el último reinicio"),
+    mini("Temperatura", temperaturas.length ? `${Math.max(...temperaturas)}<small> °C</small>` : "–", temperaturas.length ? "sensor más caliente" : "sin lectura del sensor"),
+  ].join("")}</div><div class="puertos mini-puertos">${puertos.map((p) => `<span class="p ${p.up ? "up" : ""} ${p.admin ? "" : "off"}" title="${esc(p.nombre)}${p.alias ? " · " + esc(p.alias) : ""}"></span>`).join("")}</div>`;
+}
+
 async function cargarPanorama() {
   ultPanorama = Date.now();
   try { PANORAMA = await api(`api/panorama?horas=${horasDash}`); } catch { return; }
   try { SVHIST = await api("api/servicios_historia"); } catch {}
   pintarGraficasInicio();
+  if (vistaActual() === "equipos") pintarTarjetas();
 }
 
 function pintarGraficasInicio() {
@@ -1486,6 +1551,7 @@ async function refrescar() {
   pintarAccesos();
   if (vistaActual() === "red") cargarRed();
   pintarServicios();
+  if (vistaActual() === "equipos" && Date.now() - ultPanorama > 60000) cargarPanorama();
   if (vistaActual() === "inicio") {
     if (Date.now() - ultPanorama > 60000) cargarPanorama();
     try { pintarInicio(); } catch (e) { console.error("Inicio:", e); }

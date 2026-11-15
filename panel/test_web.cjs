@@ -89,3 +89,57 @@ assert.match(tablaRedes.innerHTML, /<td>0<\/td>/);
 assert.match(tablaRedes.innerHTML, /A &amp; B/);
 ctxRedes.window.pintarRedes();
 assert.match(tablaRedes.innerHTML, /No hay redes configuradas/);
+
+// Router del dashboard: interfaces físicas, ceros, datos ausentes y escape.
+cargar('function pintarRouterInicio()', 'async function cargarPanorama()');
+contexto.duracion = s => `${s} s`;
+contexto.ESTADO.nodos = [{ id: 'router', snmp: { cpu: 99 } }];
+vm.runInContext('pintarRouterInicio()', contexto);
+assert.match(elementos['#d-router'].innerHTML, /Sin datos SNMP del router/);
+contexto.ESTADO.nodos.push({ id: 'cisco-2901', snmp: {
+  cpu: 0, mem: null, uptime: 0, temps: [52, 22, 27], puertos: [
+    { nombre: 'Gi0/0', up: true, admin: true, alias: '<WAN>' },
+    { nombre: 'Gi0/1', up: false, admin: false },
+    { nombre: 'Gi0/0.20', up: true },
+  ],
+} });
+vm.runInContext('pintarRouterInicio()', contexto);
+let routerHTML = elementos['#d-router'].innerHTML;
+assert.match(routerHTML, /1<small>\/ 2<\/small>/);
+assert.match(routerHTML, /0<small>%<\/small>/);
+assert.match(routerHTML, /0 s/);
+assert.match(routerHTML, /52<small> °C<\/small>/);
+assert.match(routerHTML, /&lt;WAN&gt;/);
+assert.doesNotMatch(routerHTML, /Gi0\/0\.20|undefined|NaN|<WAN>/);
+contexto.ESTADO.nodos[1].snmp = { error: '<fallo>' };
+vm.runInContext('pintarRouterInicio()', contexto);
+assert.match(elementos['#d-router'].innerHTML, /&lt;fallo&gt;/);
+assert.doesNotMatch(elementos['#d-router'].innerHTML, /class="minis"/);
+console.log('OK: router dashboard, interfaces físicas, ceros, ausencias y escape');
+
+cargar('function pintarGpusInicio()', 'function pintarRouterInicio()');
+cargar('function gpuEquipo(n)', 'function pintarTarjetas()');
+contexto.hace = () => 'hace un momento';
+contexto.horasDash = 24;
+contexto.RANGOS_DASH = [[24, '24 h']];
+contexto.PANORAMA = { hosts: { work: [{ gpu: 0, vram: 50 }, { gpu: 12, vram: 55 }] } };
+contexto.sparkline = (datos, opciones) => `<svg class="spark" data-max="${opciones.max}">${datos.join(',')}</svg>`;
+const gpuPrueba = { nombre: '<RTX>', util: 0, vram_usada: 6144, vram_total: 12288, temp: 44, watts: 22 };
+contexto.ESTADO.nodos = [
+  { id: 'work', reporte: { recibido: Date.now() / 1000, gpus: [gpuPrueba] } },
+  { id: 'imac', reporte: { recibido: 1, gpus: [{ ...gpuPrueba, nombre: 'Radeon' }] } },
+];
+vm.runInContext('pintarGpusInicio()', contexto);
+assert.match(elementos['#d-gpu-work'].innerHTML, /Lectura reciente/);
+assert.match(elementos['#d-gpu-work'].innerHTML, /&lt;RTX&gt;/);
+assert.match(elementos['#d-gpu-imac'].innerHTML, /Sin datos recientes/);
+const tarjetaGPU = vm.runInContext('gpuEquipo(ESTADO.nodos[0])', contexto);
+assert.equal((tarjetaGPU.match(/class="spark"/g) || []).length, 2);
+assert.match(tarjetaGPU, /50%/);
+assert.match(tarjetaGPU, /0%/);
+assert.match(tarjetaGPU, /44 °C/);
+assert.match(tarjetaGPU, /data-max="100"/);
+assert.doesNotMatch(tarjetaGPU, /<RTX>|NaN|undefined/);
+assert.match(vm.runInContext('gpuEquipo(ESTADO.nodos[1])', contexto), /Aún no hay historial/);
+assert.equal(vm.runInContext('gpuEquipo({})', contexto), '');
+console.log('OK: GPU portada y equipos, gráficas GPU/VRAM, ceros, escape y datos antiguos');
