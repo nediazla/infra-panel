@@ -405,6 +405,16 @@ function pintarResumen() {
   document.title = (r.critico ? `(${r.critico}) ` : "") + "Infraestructura";
 }
 
+// agrupa las alertas por equipo: una entrada por equipo con todas sus alertas y el peor nivel
+function agruparAlertas(nodos, incluirInfo = true) {
+  const orden = { critico: 0, aviso: 1, info: 2 };
+  return nodos.map((n) => ({ nodo: n, alertas: n.alertas.filter((a) => incluirInfo || a.nivel !== "info")
+      .sort((x, y) => orden[x.nivel] - orden[y.nivel]) }))
+    .filter((g) => g.alertas.length)
+    .map((g) => ({ ...g, nivel: g.alertas[0].nivel }))
+    .sort((x, y) => orden[x.nivel] - orden[y.nivel] || x.nodo.nombre.localeCompare(y.nodo.nombre));
+}
+
 function pintarAlertas() {
   const orden = { critico: 0, aviso: 1, info: 2 };
   const lista = ESTADO.nodos.flatMap((n) => n.alertas.map((a) => ({ ...a, nodo: n })))
@@ -1071,7 +1081,7 @@ if (EN_TABLET) document.documentElement.classList.add("en-tablet");
 function vistaActual() {
   const v = location.hash.slice(1);
   if (EN_TABLET && v === "topologia") return "inicio";
-  return ["inicio", "topologia", "equipos", "red", "servicios", "accesos", "alertas"].includes(v) ? v : "inicio";
+  return ["inicio", "topologia", "equipos", "red", "accesos", "alertas"].includes(v) ? v : v === "servicios" ? "equipos" : "inicio";
 }
 // anima la entrada de una zona solo al llegar a ella (no en cada refresco de 5 s)
 function animarEntrada(el) {
@@ -1197,7 +1207,7 @@ function pintarInicio() {
   const nivel = r.critico || sFallo ? "critico" : r.aviso ? "aviso" : "ok";
   const estado = $("#dash-estado");
   estado.className = "dash-estado " + nivel;
-  estado.innerHTML = `<span class="punto"></span><div><strong>${nivel === "critico" ? "Hay incidencias que revisar" : nivel === "aviso" ? "Hay avisos pendientes" : "Sin incidencias detectadas"}</strong><span>${r.critico} alertas críticas · ${r.aviso} avisos · ${sFallo} servicios con fallo${sSinDatos ? ` · ${sSinDatos} sin estado confirmado` : ""}</span></div><a href="#${r.critico || r.aviso ? "alertas" : "servicios"}">Revisar →</a>`;
+  estado.innerHTML = `<span class="punto"></span><div><strong>${nivel === "critico" ? "Hay incidencias que revisar" : nivel === "aviso" ? "Hay avisos pendientes" : "Sin incidencias detectadas"}</strong><span>${r.critico} alertas críticas · ${r.aviso} avisos · ${sFallo} servicios con fallo${sSinDatos ? ` · ${sSinDatos} sin estado confirmado` : ""}</span></div><a href="#${r.critico || r.aviso ? "alertas" : "equipos"}">Revisar →</a>`;
   const vms = reps.flatMap((x) => x.proxmox?.vms || []);
   const dk = reps.flatMap((x) => x.docker || []);
   const act = reps.map((x) => x.actualizaciones).filter(Boolean);
@@ -1209,12 +1219,11 @@ function pintarInicio() {
     kpi("al", "Alertas", r.critico + r.aviso, null, r.critico ? `${r.critico} críticas · ${r.aviso} avisos` : r.aviso ? `${r.aviso} avisos` : "todo en orden",
       r.critico ? "critico" : r.aviso ? "aviso" : "ok", "alertas", sparkline(serieResumen((r) => r.critico + r.aviso), { color: "var(--critico)" })),
     kpi("sv", "Servicios", sOk, servs.length, sFallo ? `${sFallo} con fallo${sSinDatos ? ` · ${sSinDatos} sin confirmar` : ""}` : sSinDatos ? `${sSinDatos} sin estado confirmado` : servs.length ? "todos responden" : "sin servicios configurados",
-      servs.some((s) => saludServicio(s)[0] === "critico") ? "critico" : "", "servicios", sparkline(serieResumen((r) => r.sv_ok), { color: "var(--acento)" })),
+      servs.some((s) => saludServicio(s)[0] === "critico") ? "critico" : "", "equipos", sparkline(serieResumen((r) => r.sv_ok), { color: "var(--acento)" })),
     kpi("vm", "VMs y LXC", vms.filter((v) => v.estado === "running").length, vms.length, "encendidas (Proxmox)", "", "equipos"),
     kpi("dk", "Contenedores", dk.filter((c) => c.estado === "running").length, dk.length, "Docker en marcha", "", "equipos"),
     kpi("up", "Actualizaciones", pend, null, [seg && `${seg} de seguridad`, reinicio && `${reinicio} esperan reinicio`].filter(Boolean).join(" · ") || "pendientes en total",
       seg ? "aviso" : "", "equipos"),
-    il ? kpi("w", "Consumo DL380", il.encendido === "On" ? il.watts : 0, null, il.encendido === "On" ? `vatios · entrada ${il.entrada} °C` : "servidor apagado", "", "equipos") : "",
   ].join("");
   $("#kpis").querySelectorAll(".kpi .v b").forEach((b) => b.insertAdjacentText("afterend", b.dataset.n === "kpi:w" && il?.encendido === "On" ? " W" : ""));
   animarNumeros($("#kpis"));
@@ -1251,10 +1260,9 @@ function pintarInicio() {
   } else $("#d-cisco").innerHTML = `<div class="d-vacio">Sin datos SNMP del switch${sw?.error ? ` (${esc(sw.error)})` : ""}</div>`;
 
   // alertas
-  const lista = ESTADO.nodos.flatMap((n) => n.alertas.filter((a) => a.nivel !== "info").map((a) => ({ ...a, n })))
-    .sort((a, b) => (a.nivel === "critico" ? 0 : 1) - (b.nivel === "critico" ? 0 : 1)).slice(0, 6);
-  $("#d-alertas").innerHTML = lista.length ? `<ul class="d-al">${lista.map((a) =>
-    `<li class="${a.nivel}" data-id="${esc(a.n.id)}"><span class="punto" style="background:${COLOR[a.nivel]}"></span><b>${esc(a.n.nombre)}</b><span>${esc(a.texto)}</span></li>`).join("")}</ul>`
+  const lista = agruparAlertas(ESTADO.nodos, false).slice(0, 6);
+  $("#d-alertas").innerHTML = lista.length ? `<ul class="d-al">${lista.map((g) =>
+    `<li class="${g.nivel}" data-id="${esc(g.nodo.id)}"><span class="punto" style="background:${COLOR[g.nivel]}"></span><b>${esc(g.nodo.nombre)}</b><span>${g.alertas.map((a) => `<em class="d-al-l">${esc(a.texto)}</em>`).join("")}</span></li>`).join("")}</ul>`
     : '<div class="d-vacio ok">✓ Todo en orden</div>';
   $("#d-alertas").querySelectorAll("li").forEach((li) => li.addEventListener("click", () => abrir(li.dataset.id, li)));
 }

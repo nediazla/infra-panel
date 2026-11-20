@@ -1,0 +1,51 @@
+# Receta de despliegue para la skill safe-deploy. Rutas con ~ se expanden; {host}, {copia} y {dir} se sustituyen.
+proyecto: infra-panel
+descripcion: Panel de infraestructura (web estática + servidor.py en la LXC panel)
+directorio: ~/infra-panel
+rama: main                 # si la rama actual no es esta, se para antes de tocar nada
+host: panel                # alias ssh del destino
+
+tests:                     # cualquier fallo para el despliegue
+  - cd panel && node test_web.cjs
+  - cd panel && node test_expuesto_web.cjs
+  - cd panel && python3 -m unittest -q test_servidor
+
+copia:                     # copia de producción en el disco externo antes de sustituir nada
+  carpeta: /mnt/datos/copias-despliegue/infra-panel
+  comando: ssh {host} 'tar czf - -C /opt/infra-panel/panel web' > {copia}
+
+despliegue:                # solo la web; si cambia panel/servidor.py hay que desplegarlo aparte y reiniciar infra-panel
+  - cd panel/web && tar cf - --exclude='*.bak*' . | ssh {host} 'tar xf - -C /opt/infra-panel/panel/web && chown -R panel:panel /opt/infra-panel/panel/web'
+
+verificacion:
+  servicio: ssh {host} systemctl is-active infra-panel
+  http:
+    - {url: "http://192.168.1.150:8095/", codigo: 200}
+  archivos:                # lo que sirve producción debe ser idéntico al local
+    - {url: "http://192.168.1.150:8095/index.html", local: panel/web/index.html}
+    - {url: "http://192.168.1.150:8095/app.js", local: panel/web/app.js}
+    - {url: "http://192.168.1.150:8095/vistas.js", local: panel/web/vistas.js}
+    - {url: "http://192.168.1.150:8095/vistas.css", local: panel/web/vistas.css}
+    - {url: "http://192.168.1.150:8095/estilo-cristal.css", local: panel/web/estilo-cristal.css}
+  pantalla:                # Chromium sin ventana: no toca la pantalla de Nelson
+    url: "http://192.168.1.150:8095/#inicio"
+    ancho: 1440
+    alto: 900
+    esperar_ms: 4500
+    entrada:
+      tipo: login_post
+      url: "http://192.168.1.150:8095/api/login"
+      campo: clave
+      secreto_archivo: ~/.config/infra-panel-cred.txt
+      secreto_regex: 'clave:\s*(\S+)'
+      cookie: infra_sesion
+    esperados:             # elementos que deben verse (tarjetas, menú, logo…)
+      - {selector: "#kpis .kpi", min: 6, nombre: "6 cifras de Inicio"}
+      - {selector: "#vistas a", min: 6, nombre: "menú con iconos"}
+      - {selector: "#marca-barra img", min: 1, nombre: "logo en la barra"}
+
+rollback:                  # restaura la copia de este despliegue y vuelve a comprobar
+  comando: cat {copia} | ssh {host} 'tar xzf - -C /opt/infra-panel/panel && chown -R panel:panel /opt/infra-panel/panel/web'
+
+aviso:
+  origen: oficina          # centralita de Telegram (aviso.enviar)

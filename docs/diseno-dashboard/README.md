@@ -21,3 +21,14 @@ Corregido y publicado 2026-11-14: fallback a CISCO-MEMORY-POOL-MIB cuando no res
 ## GPU en portada y Equipos
 
 Publicado 2026-11-14: dos tarjetas GPU para work/iMac con uso, VRAM GiB, temperatura y consumo. En Equipos: gráfica de GPU y VRAM de primera GPU (misma que conserva backend), métricas actuales y aviso de lectura antigua tras95s. Carga panorama también al entrar directamente en Equipos; refresco cada minuto. Pruebas JS y Chromium1440/390 correctas; HTTP200/hash idénticos y servicio activo sin reinicio. Agentes existentes ya enviaban NVIDIA y AMD; iMac no accesible actualmente, se indica su último reporte como antiguo. Copia `/root/infra-gpu-dashboard-antes-20261114-181505.tgz`.
+
+## Aspecto cristal y vistas en árbol — 2026-11-15
+
+Petición de Nelson (vídeo de referencia + imagen de fondo de sala de servidores). Publicado en LXC panel el mismo día; copias previas `/root/infra-cristal-antes-20261115-183148.tgz` y `/root/infra-arbol-antes-20261115-184147.tgz`.
+
+- `estilo-cristal.css` (último en cargarse; la foto va incrustada en base64 porque el servidor no sirve .webp): fondo fijo, tarjetas de vidrio esmerilado. Para volver atrás, quitar su `<link>`.
+- `vistas.css` + `vistas.js` (se cargan después de `app.js` y redefinen `pintarTarjetas`, `pintarAlertas`, `pintarAccesos`, `pintarRed`; `app.js` conserva las originales).
+- Inicio: 6 cifras en 2 filas de 3 (sin «Consumo DL380»); el resto tras el botón «Ver más detalle».
+- Equipos: árbol equipo físico → LXC/VM → servicios y contenedores Docker (servicios por `host` de `servicios.json`, hospedador por la cadena `padre`, saltando vswitch/ESXi). Estado desplegado en localStorage `eq.abiertos`.
+- Red, Accesos y Alertas en tarjetas. El menú ya no tiene «Servicios» (`#servicios` redirige a Equipos).
+- Topología sin cambios.

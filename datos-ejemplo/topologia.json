@@ -194,7 +194,7 @@
    ],
    "mac": "f4:b5:20:64:75:85",
    "ip_extra": "192.168.1.176 (Wi-Fi de reserva, DHCP)",
-   "descripcion": "LLM local (llama.cpp, RTX 3060) bajo demanda · https://192.168.1.172:8443"
+   "descripcion": "Equipo de trabajo (RTX 3060): renders de vídeo y ComfyUI · sin LLM desde 2026-11-20 (la IA local es Eliot, en la iMac)"
   },
   {
    "id": "ap-unifi",
