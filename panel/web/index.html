@@ -35,6 +35,7 @@
       <span id="n-servicios" hidden></span>
       <a href="#accesos" data-v="accesos" title="Accesos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg><span class="txt">Accesos</span></a>
       <a href="#alertas" data-v="alertas" title="Alertas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="txt">Alertas</span><span class="cuenta" id="n-alertas-nav"></span></a>
+      <a href="#seguridad" data-v="seguridad" title="Seguridad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span class="txt">Seguridad</span></a>
     </nav>
     <div class="menu-pie">
       <span id="actualizado"></span>
@@ -108,6 +109,10 @@
     <section class="vista" id="v-alertas" hidden>
       <div class="cab-equipos"><h2>Alertas <span id="n-alertas"></span></h2><span class="ayuda">Pulsa una tarjeta para ver el equipo</span></div>
       <div id="alertas" class="al-grid"></div>
+    </section>
+    <section class="vista" id="v-seguridad" hidden>
+      <!-- La app Next.js se pide a través de /seguridad/ (el servidor exige la sesión del panel); no carga hasta abrir la pestaña -->
+      <iframe id="marco-seguridad" title="Centro de seguridad" referrerpolicy="same-origin"></iframe>
     </section>
   </main>
   </div>

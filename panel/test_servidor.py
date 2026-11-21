@@ -504,3 +504,124 @@ class MemoriaSnmpTests(unittest.TestCase):
 
     def test_ausencia_no_se_convierte_en_cero(self):
         self.assertIsNone(self.leer(self.valores())['mem'])
+
+
+class ProxySeguridadTests(unittest.TestCase):
+    """/seguridad/* se reenvía a la app Next.js solo con sesión válida del panel."""
+
+    @classmethod
+    def setUpClass(cls):
+        import http.client as hc
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        cls.hc = hc
+        cls.suelta = threading.Event()
+
+        class Origen(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                if self.path == "/seguridad/ok?x=1":
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain")
+                    self.send_header("Set-Cookie", "ajena=1")
+                    self.send_header("Cache-Control", "public, max-age=60")
+                    self.end_headers()
+                    self.wfile.write(b"hola")
+                elif self.path == "/seguridad/eco":
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(self.headers.get("X-Panel-Secreto", "-").encode())
+                elif self.path == "/seguridad/":
+                    self.send_response(308)
+                    self.send_header("Location", f"http://127.0.0.1:{cls.origen.server_port}/seguridad")
+                    self.end_headers()
+                elif self.path == "/seguridad/stream":
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.end_headers()
+                    self.wfile.write(b"data: 1\n\n")
+                    self.wfile.flush()
+                    cls.suelta.wait(5)
+                    self.wfile.write(b"data: 2\n\n")
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+
+        cls.origen = ThreadingHTTPServer(("127.0.0.1", 0), Origen)
+        cls.panel = ThreadingHTTPServer(("127.0.0.1", 0), servidor.H)
+        for s in (cls.origen, cls.panel):
+            threading.Thread(target=s.serve_forever, daemon=True).start()
+        cls.url = patch.object(servidor, "SEGURIDAD_URL", f"http://127.0.0.1:{cls.origen.server_port}")
+        cls.config = patch.object(servidor, "CONFIG", type("C", (), {"get": staticmethod(lambda: {"secreto": "prueba"})})())
+        cls.url.start()
+        cls.config.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.url.stop()
+        cls.config.stop()
+        cls.suelta.set()
+        for s in (cls.origen, cls.panel):
+            s.shutdown()
+            s.server_close()
+
+    def pedir(self, ruta, cookie=True):
+        con = self.hc.HTTPConnection("127.0.0.1", self.panel.server_port, timeout=10)
+        cab = {"Cookie": f"infra_sesion={servidor.firmar(int(servidor.time.time()) + 3600)}"} if cookie else {}
+        con.request("GET", ruta, headers=cab)
+        return con, con.getresponse()
+
+    def test_sin_sesion_401_y_no_llega_al_origen(self):
+        con, r = self.pedir("/seguridad/ok?x=1", cookie=False)
+        self.assertEqual(r.status, 401)
+        con.close()
+
+    def test_con_sesion_pasa_cuerpo_y_cabeceras_seguras(self):
+        con, r = self.pedir("/seguridad/ok?x=1")
+        self.assertEqual((r.status, r.read()), (200, b"hola"))
+        self.assertEqual(r.getheader("Content-Type"), "text/plain")
+        self.assertIsNone(r.getheader("Set-Cookie"))  # no se filtran cookies del origen
+        self.assertEqual(r.getheader("Cache-Control"), "private, max-age=60")
+        self.assertEqual(r.getheader("Content-Security-Policy"), "frame-ancestors 'self'")
+        con.close()
+
+    def test_secreto_compartido_se_envia_solo_si_existe(self):
+        with patch.object(servidor.H, "secreto_seguridad", return_value="s3creto"):
+            con, r = self.pedir("/seguridad/eco")
+            self.assertEqual(r.read(), b"s3creto")
+            con.close()
+        with patch.object(servidor.H, "secreto_seguridad", return_value=""):
+            con, r = self.pedir("/seguridad/eco")
+            self.assertEqual(r.read(), b"-")  # sin fichero, no se manda cabecera
+            con.close()
+
+    def test_redireccion_vuelve_a_pasar_por_el_panel(self):
+        con, r = self.pedir("/seguridad/")
+        self.assertEqual((r.status, r.getheader("Location")), (308, "/seguridad"))  # relativa, no la dirección interna
+        con.close()
+
+    def test_estado_del_origen_se_respeta(self):
+        con, r = self.pedir("/seguridad/no-existe")
+        self.assertEqual(r.status, 404)
+        con.close()
+
+    def test_origen_caido_da_502(self):
+        with patch.object(servidor, "SEGURIDAD_URL", "http://127.0.0.1:9"):
+            con, r = self.pedir("/seguridad/ok?x=1")
+            self.assertEqual(r.status, 502)
+            con.close()
+
+    def test_prefijo_exacto_otras_rutas_no_se_reenvian(self):
+        con, r = self.pedir("/seguridadx")
+        self.assertEqual(r.status, 404)  # cae en el servidor de ficheros estáticos, no en el proxy
+        con.close()
+
+    def test_el_flujo_en_directo_no_se_retiene(self):
+        self.suelta.clear()
+        con, r = self.pedir("/seguridad/stream")
+        self.assertEqual(r.status, 200)
+        self.assertEqual(r.fp.readline(), b"data: 1\n")  # llega antes de que el origen termine
+        self.suelta.set()
+        con.close()

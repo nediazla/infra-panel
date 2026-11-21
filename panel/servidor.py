@@ -13,6 +13,7 @@ Datos en $DATOS (por defecto /datos):
 import base64
 import hashlib
 import hmac
+import http.client
 import json
 import math
 import os
@@ -32,6 +33,9 @@ from urllib.parse import parse_qs, urlparse
 DATOS = os.environ.get("DATOS", "/datos")
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 PUERTO = int(os.environ.get("PUERTO", "8095"))
+# App Next.js del panel de seguridad (contenedor en el LXC de Wazuh); solo se alcanza a través del panel
+SEGURIDAD_URL = os.environ.get("SEGURIDAD_URL", "http://192.168.1.229:3100")
+PASA_DE_SEGURIDAD = {"content-type", "cache-control", "etag", "last-modified", "location"}
 OFFLINE_S = 95          # sin reporte en este tiempo => caído
 RETENCION_DIAS = 30
 SESION_H = 24 * 30
@@ -833,8 +837,62 @@ class H(BaseHTTPRequestHandler):
             return self.responder(200, {"ok": True}, extra={"Set-Cookie": "infra_sesion=; Max-Age=0; Path=/"})
         self.responder(404, {"error": "no existe"})
 
+    def secreto_seguridad(self):
+        """Secreto compartido con la app de seguridad (fichero seguridad-secreto en el directorio de datos)."""
+        try:
+            with open(os.path.join(DATOS, "seguridad-secreto"), encoding="utf-8") as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+
+    def proxy_seguridad(self, u):
+        """Reenvía /seguridad/* a la app Next.js del LXC de Wazuh, solo con sesión válida del panel.
+
+        Solo GET. Pasa el flujo por trozos para que el canal en directo (SSE) no se retenga.
+        """
+        if not sesion_valida(self.headers.get("Cookie")):
+            return self.responder(401, {"error": "sesion"})
+        destino = urlparse(SEGURIDAD_URL)
+        ruta = u.path + ("?" + u.query if u.query else "")
+        try:
+            # 20 s cubre de sobra el latido de 8 s del canal en directo
+            con = http.client.HTTPConnection(destino.hostname, destino.port or 80, timeout=20)
+            cab = {"Accept": self.headers.get("Accept", "*/*"), "Accept-Encoding": "identity"}
+            secreto = self.secreto_seguridad()
+            if secreto:
+                cab["X-Panel-Secreto"] = secreto
+            con.request("GET", ruta, headers=cab)
+            r = con.getresponse()
+        except (OSError, http.client.HTTPException):
+            return self.responder(502, b"El panel de seguridad no responde", "text/plain; charset=utf-8")
+        try:
+            self.send_response(r.status)
+            for k, v in r.getheaders():
+                if k.lower() in PASA_DE_SEGURIDAD:
+                    if k.lower() == "cache-control":
+                        v = v.replace("public", "private")
+                    elif k.lower() == "location":
+                        v = v.removeprefix(SEGURIDAD_URL)  # que la redirección vuelva a pasar por el panel
+                    self.send_header(k, v)
+            # solo este panel puede incrustarlo
+            self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            while True:
+                trozo = r.read1(8192)
+                if not trozo:
+                    break
+                self.wfile.write(trozo)
+        except (OSError, http.client.HTTPException):
+            pass  # el navegador cerró la pestaña o el origen cortó
+        finally:
+            con.close()
+
     def do_GET(self):
         u = urlparse(self.path)
+        if u.path == "/seguridad" or u.path.startswith("/seguridad/"):
+            return self.proxy_seguridad(u)
         if u.path == "/api/versiones":
             # solo para el radar de versiones (LXC agentes): imágenes Docker, Proxmox y apt pendientes
             token = (self.headers.get("Authorization") or "").removeprefix("Bearer ").strip()

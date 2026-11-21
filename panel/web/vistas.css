@@ -239,3 +239,6 @@ header h1 { display: none; }
 .al-tarjeta .al-texto .punto { flex: none; margin-top: 6px; width: 7px; height: 7px; border-radius: 50%; }
 .d-al .d-al-l { display: block; font-style: normal; }
 .d-al .d-al-l + .d-al-l { margin-top: 4px; }
+
+/* Pestaña Seguridad: la app Next.js ocupa todo el alto disponible */
+#marco-seguridad { display: block; width: 100%; height: calc(100dvh - var(--barra, 56px) - 56px); min-height: 520px; border: 0; border-radius: 14px; background: #05070d; }
