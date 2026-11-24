@@ -1081,7 +1081,8 @@ if (EN_TABLET) document.documentElement.classList.add("en-tablet");
 function vistaActual() {
   const v = location.hash.slice(1);
   if (EN_TABLET && v === "topologia") return "inicio";
-  return ["inicio", "topologia", "equipos", "red", "accesos", "alertas", "seguridad"].includes(v) ? v : v === "servicios" ? "equipos" : "inicio";
+  if (v === "seguridad") { location.replace("/seguridad/"); return "inicio"; } // enlace antiguo: ahora es una página propia
+  return ["inicio", "topologia", "equipos", "red", "accesos", "alertas"].includes(v) ? v : v === "servicios" ? "equipos" : "inicio";
 }
 // anima la entrada de una zona solo al llegar a ella (no en cada refresco de 5 s)
 function animarEntrada(el) {
@@ -1102,9 +1103,6 @@ function mostrarVista() {
     if (v === "inicio") { if (PANORAMA) requestAnimationFrame(pintarGraficasInicio); ultPanorama = 0; }
     if (v === "equipos" && Date.now() - ultPanorama > 60000) cargarPanorama();
     if (v === "red") cargarRed(true);
-    // la app de seguridad pesa (globo 3D): solo se carga al abrir su pestaña
-    const marco = $("#marco-seguridad");
-    if (v === "seguridad" && marco && !marco.getAttribute("src")) marco.src = "/seguridad";
   }
   document.querySelectorAll(".vista").forEach((el) => (el.hidden = el.id !== "v-" + v));
   document.querySelectorAll("#vistas a").forEach((a) => a.classList.toggle("activo", a.dataset.v === v));

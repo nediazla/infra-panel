@@ -241,4 +241,5 @@ header h1 { display: none; }
 .d-al .d-al-l + .d-al-l { margin-top: 4px; }
 
 /* Pestaña Seguridad: la app Next.js ocupa todo el alto disponible */
-#marco-seguridad { display: block; width: 100%; height: calc(100dvh - var(--barra, 56px) - 56px); min-height: 520px; border: 0; border-radius: 14px; background: #05070d; }
+.externa .ext { width: 12px; height: 12px; margin-left: auto; opacity: .55; }
+.en-tablet #vistas a.externa { display: none; } /* la tablet entra por /panel/: ahí /seguridad/ no existe */
