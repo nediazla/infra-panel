@@ -135,11 +135,11 @@ main { padding: 16px 20px 40px; max-width: 1800px; margin: 0 auto; }
 .det-cab h2 { font-size: 20px; text-transform: none; letter-spacing: 0; color: var(--texto); }
 #det-sub { color: var(--suave); font-size: 12.5px; margin-top: 2px; }
 #cerrar { margin-left: auto; }
-#det-tabs { display: flex; gap: 4px; padding: 0 20px; border-bottom: 1px solid var(--borde); overflow-x: auto; }
+#det-tabs { flex-shrink: 0; display: flex; gap: 4px; padding: 0 20px; border-bottom: 1px solid var(--borde); overflow-x: auto; }
 #det-tabs button { border: 0; background: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 12px; color: var(--suave); white-space: nowrap; }
 #det-tabs button.activo { color: var(--texto); border-bottom-color: var(--acento); }
 #det-tabs .cuenta { font-size: 11px; color: var(--tenue); margin-left: 4px; }
-#det-cuerpo { overflow: auto; padding: 16px 20px 40px; display: grid; gap: 16px; align-content: start; }
+#det-cuerpo { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px 40px; display: grid; gap: 16px; align-content: start; }
 .rejilla-info { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
 .dato { background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; }
 .dato .k { color: var(--tenue); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; }
