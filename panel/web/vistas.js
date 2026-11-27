@@ -159,6 +159,7 @@ function cuadroServicio(s) {
     <div class="eq-cuadro-cab">${icono(s.icono || "servicio")}<span class="punto" style="background:${COLOR[sal]}"></span></div>
     <div class="eq-cuadro-n">${esc(s.nombre)}</div>
     <div class="eq-cuadro-d">${esc(s.desc || "")}</div>
+    ${s.dns ? `<div class="sv-dns mono" title="Nombre interno (DNS del Pi-hole)">${esc(s.dns)}</div>` : ""}
     <div class="eq-cuadro-pie"><span class="ins ${clsOk(sal)}">${texto}</span>${detalle ? `<span class="ins">${detalle}</span>` : ""}${u?.h24 != null ? `<span class="ins" title="7 días: ${u.d7} %">24 h: ${u.h24.toFixed(u.h24 >= 99.95 ? 0 : 1)} %</span>` : ""}</div>
     ${s.url ? `<div class="eq-cuadro-url mono">${esc(s.url.replace(/^https?:\/\//, ""))} ↗</div>` : ""}
   </${tag}>`;

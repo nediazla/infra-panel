@@ -202,6 +202,7 @@ header h1 { font-size: 20px; font-weight: 650; letter-spacing: -.02em; }
 a.servicio { color: inherit; text-decoration: none; }
 .sv-pie { display: flex; align-items: center; gap: 6px; font-size: 12px; min-width: 0; }
 .sv-url { flex: 1; min-width: 0; color: var(--tenue); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-dns { margin-top: 3px; color: var(--acento); font-size: 11.5px; overflow-wrap: anywhere; }
 .sv-abrir { color: var(--acento); font-weight: 600; white-space: nowrap; opacity: 0; transform: translateX(-6px); transition: opacity .2s, transform .2s; }
 .servicio:hover .sv-abrir, .servicio:focus-visible .sv-abrir { opacity: 1; transform: none; }
 
