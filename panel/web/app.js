@@ -845,18 +845,16 @@ function vistaPuertos(n) {
 const SMART_ESTADO = { 0: "Correcto", 1: "Falla SMART", 2: "Falla (Scrutiny)", 3: "Falla SMART y Scrutiny" };
 
 function vistaSmart(sc) {
-  const temp = (t) => (t == null ? "–" : `<b style="color:${t >= 70 ? COLOR.critico : t >= 60 ? COLOR.aviso : "inherit"}">${t} °C</b>`);
+  const temp = (d) => (d.temp == null ? "–" : `<b title="${d.temp_min == null ? "" : `Mín–máx: ${d.temp_min}–${d.temp_max} °C`}" style="color:${d.temp >= 70 ? COLOR.critico : d.temp >= 60 ? COLOR.aviso : "inherit"}">${d.temp} °C</b>`);
   return '<h2>Discos (SMART · Scrutiny)</h2>' + tabla([
     { t: "", f: (d) => `<span class="punto" style="background:${d.estado ? COLOR.critico : COLOR.ok}"></span>` },
     { t: "Disco", f: (d) => `<span class="mono">${esc(d.tipo || d.nombre)}</span>` },
     { t: "Modelo", f: (d) => esc(d.modelo) },
     { t: "Capacidad", num: 1, f: (d) => (d.capacidad ? `${Math.round(d.capacidad / 1e9)} GB` : "–") },
     { t: "Estado", f: (d) => esc(SMART_ESTADO[d.estado] ?? "Falla") },
-    { t: "Temp.", num: 1, f: (d) => temp(d.temp) },
-    { t: "Mín–máx", num: 1, f: (d) => (d.temp_min == null ? "–" : `${d.temp_min}–${d.temp_max} °C`) },
-    { t: "Encendido", num: 1, f: (d) => (d.horas == null ? "–" : `${Math.round(d.horas).toLocaleString("es-ES")} h`) },
-    { t: "Lectura", f: (d) => (d.lectura ? hace(d.lectura) : "–") },
-  ], sc.discos) + '<div class="nota">Scrutiny lee los discos cada hora. Web: <a href="http://192.168.1.248:8080" target="_blank" rel="noopener">192.168.1.248:8080</a></div>';
+    { t: "Temp.", num: 1, f: (d) => temp(d) },
+    { t: "Uso", num: 1, f: (d) => (d.horas == null ? "–" : `${Math.round(d.horas).toLocaleString("es-ES")} h`) },
+  ], sc.discos) + `<div class="nota">Última lectura ${sc.discos[0]?.lectura ? hace(Math.max(...sc.discos.map((d) => d.lectura || 0))) : "–"} · Scrutiny lee los discos cada hora. Web: <a href="http://192.168.1.248:8080" target="_blank" rel="noopener">192.168.1.248:8080</a></div>`;
 }
 
 function vistaHardware(n) {
