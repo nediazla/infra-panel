@@ -625,3 +625,70 @@ class ProxySeguridadTests(unittest.TestCase):
         self.assertEqual(r.fp.readline(), b"data: 1\n")  # llega antes de que el origen termine
         self.suelta.set()
         con.close()
+
+
+def resumen_scrutiny(estado=0, temp=37, fecha="1970-01-01T00:16:40Z", host="dl380"):
+    return {"data": {"summary": {"u1": {
+        "device": {"archived": False, "device_name": "sda", "device_type": "cciss,0", "model_name": "Lexar 512GB SSD",
+                   "serial_number": "J1", "capacity": 512110190592, "device_status": estado, "host_id": host},
+        "smart": {"collector_date": fecha, "temp": temp, "power_on_hours": 11446},
+        "temp_history": [{"temp": 35}, {"temp": 39}],
+    }, "u2": {"device": {"archived": True, "host_id": host}, "smart": {}}}}}
+
+
+class ScrutinyTests(unittest.TestCase):
+    def setUp(self):
+        self.sc = patch.object(servidor, "scrutiny", {})
+        self.sc.start()
+        self.addCleanup(self.sc.stop)
+
+    def poner(self, **kw):
+        servidor.scrutiny = {"ts": 1000, "hosts": servidor.resumir_scrutiny(resumen_scrutiny(**kw))}
+
+    def alertas(self, ahora=1000):
+        a = []
+        servidor.alertas_scrutiny(a, servidor.scrutiny_de({"id": "dl380", "scrutiny": True}), ahora)
+        return a
+
+    def test_resumen_ignora_archivados_y_convierte_fecha(self):
+        d = servidor.resumir_scrutiny(resumen_scrutiny())["dl380"]
+        self.assertEqual(len(d), 1)
+        self.assertEqual((d[0]["tipo"], d[0]["lectura"], d[0]["temp_min"], d[0]["temp_max"]), ("cciss,0", 1000, 35, 39))
+
+    def test_nodo_sin_scrutiny_o_sin_lectura(self):
+        self.assertIsNone(servidor.scrutiny_de({"id": "dl380"}))
+        self.assertIsNone(servidor.scrutiny_de({"id": "dl380", "scrutiny": True}))
+
+    def test_host_id_explicito(self):
+        self.poner(host="otro")
+        self.assertEqual(len(servidor.scrutiny_de({"id": "dl380", "scrutiny": "otro"})["discos"]), 1)
+
+    def test_disco_sano_sin_alertas(self):
+        self.poner()
+        self.assertEqual(self.alertas(), [])
+
+    def test_fallo_smart_es_critico(self):
+        self.poner(estado=1)
+        self.assertEqual(self.alertas(), [alerta("critico", "Disco cciss,0 (Lexar 512GB SSD): SMART indica fallo")])
+
+    def test_temperatura(self):
+        for t, nivel in ((59, None), (60, "aviso"), (70, "critico")):
+            with self.subTest(temp=t):
+                self.poner(temp=t)
+                self.assertEqual(self.alertas(), [alerta(nivel, f"Disco cciss,0 (Lexar 512GB SSD) a {t} °C")] if nivel else [])
+
+    def test_lectura_vieja(self):
+        self.poner()
+        self.assertEqual(self.alertas(ahora=1000 + 4 * 3600), [alerta("aviso", "Scrutiny: sin lecturas SMART desde hace 4 h")])
+
+    def test_error_y_host_sin_discos(self):
+        servidor.scrutiny = {"ts": 1, "error": "timed out"}
+        self.assertEqual(self.alertas(), [alerta("aviso", "Scrutiny: timed out")])
+        self.poner(host="otro")
+        self.assertEqual(self.alertas(), [alerta("aviso", "Scrutiny: sin discos para este equipo")])
+
+    def test_apagado_no_alerta(self):
+        servidor.scrutiny = {"ts": 1, "error": "timed out"}
+        with patch.object(servidor, "ilo", {}), patch.object(servidor.time, "time", return_value=1000):
+            self.assertEqual(servidor.alertas_de({"id": "dl380", "agente": True, "scrutiny": True}, None, None, None),
+                             [alerta("aviso", "Agente sin instalar")])

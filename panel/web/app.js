@@ -666,7 +666,7 @@ function pestanas(n) {
     t.push(["almacenamiento", "Discos"], ["red", "Red"], ["actualizaciones", "Actualizaciones", r.actualizaciones.pendientes || ""]);
   }
   if (n.tipo === "switch" || n.tipo === "router") t.push(["puertos", "Puertos", n.snmp?.puertos?.length || ""]);
-  if (n.ilo_datos && !n.ilo_datos.error) t.push(["hardware", "Hardware"]);
+  if ((n.ilo_datos && !n.ilo_datos.error) || n.smart?.discos?.length) t.push(["hardware", "Hardware"]);
   return t;
 }
 
@@ -842,10 +842,28 @@ function vistaPuertos(n) {
   return html;
 }
 
+const SMART_ESTADO = { 0: "Correcto", 1: "Falla SMART", 2: "Falla (Scrutiny)", 3: "Falla SMART y Scrutiny" };
+
+function vistaSmart(sc) {
+  const temp = (t) => (t == null ? "–" : `<b style="color:${t >= 70 ? COLOR.critico : t >= 60 ? COLOR.aviso : "inherit"}">${t} °C</b>`);
+  return '<h2>Discos (SMART · Scrutiny)</h2>' + tabla([
+    { t: "", f: (d) => `<span class="punto" style="background:${d.estado ? COLOR.critico : COLOR.ok}"></span>` },
+    { t: "Disco", f: (d) => `<span class="mono">${esc(d.tipo || d.nombre)}</span>` },
+    { t: "Modelo", f: (d) => esc(d.modelo) },
+    { t: "Capacidad", num: 1, f: (d) => (d.capacidad ? `${Math.round(d.capacidad / 1e9)} GB` : "–") },
+    { t: "Estado", f: (d) => esc(SMART_ESTADO[d.estado] ?? "Falla") },
+    { t: "Temp.", num: 1, f: (d) => temp(d.temp) },
+    { t: "Mín–máx", num: 1, f: (d) => (d.temp_min == null ? "–" : `${d.temp_min}–${d.temp_max} °C`) },
+    { t: "Encendido", num: 1, f: (d) => (d.horas == null ? "–" : `${Math.round(d.horas).toLocaleString("es-ES")} h`) },
+    { t: "Lectura", f: (d) => (d.lectura ? hace(d.lectura) : "–") },
+  ], sc.discos) + '<div class="nota">Scrutiny lee los discos cada hora. Web: <a href="http://192.168.1.248:8080" target="_blank" rel="noopener">192.168.1.248:8080</a></div>';
+}
+
 function vistaHardware(n) {
-  const il = n.ilo_datos;
+  const il = n.ilo_datos, smart = n.smart?.discos?.length ? vistaSmart(n.smart) : "";
+  if (!il || il.error) return smart;
   const pto = (s) => `<span class="punto" style="background:${s === "OK" ? COLOR.ok : COLOR.critico}"></span>`;
-  return "<h2>Fuentes de poder</h2>" + tabla([
+  return smart + "<h2>Fuentes de poder</h2>" + tabla([
     { t: "", f: (f) => pto(f.estado === "Enabled" ? f.salud : "") },
     { t: "Fuente", f: (f) => esc(f.nombre) },
     { t: "Capacidad", num: 1, f: (f) => `${f.watts} W` },
@@ -1143,7 +1161,7 @@ function pintarServicios() {
       const u = SVHIST?.uptime?.[s.id];
       return `<${s.url ? "a" : "div"} class="tarjeta servicio ${sal}"${s.url ? ` href="${esc(s.url)}" target="_blank" rel="noopener"` : ""}>
         <div class="t-cab">${icono(s.icono)}
-          <div style="min-width:0"><div class="t-nombre">${esc(s.nombre)}</div><div class="t-sub">${esc(s.desc || "")}</div></div>
+          <div style="min-width:0"><div class="t-nombre">${esc(s.nombre)}</div><div class="t-sub">${esc(s.desc || "")}</div>${s.dns ? `<div class="sv-dns mono" title="Nombre interno (DNS del Pi-hole)">${esc(s.dns)}</div>` : ""}</div>
           <span class="estado"><span class="punto" style="background:${COLOR[sal]}"></span>${texto}</span>
         </div>
         <div class="sv-pie"><span class="ins">${esc(nombreHost(s.host))}</span>${detalle ? `<span class="ins">${detalle}</span>` : ""}${u?.h24 != null ? `<span class="ins" title="7 días: ${u.d7} %">24 h: ${u.h24.toFixed(u.h24 >= 99.95 ? 0 : 1)} %</span>` : ""}

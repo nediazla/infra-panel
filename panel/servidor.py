@@ -26,6 +26,7 @@ import subprocess
 import threading
 import time
 import urllib.request
+from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -35,6 +36,7 @@ WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 PUERTO = int(os.environ.get("PUERTO", "8095"))
 # App Next.js del panel de seguridad (contenedor en el LXC de Wazuh); solo se alcanza a través del panel
 SEGURIDAD_URL = os.environ.get("SEGURIDAD_URL", "http://192.168.1.229:3100")
+SCRUTINY_URL = os.environ.get("SCRUTINY_URL", "http://192.168.1.248:8080")   # SMART de discos (CT 130 monitor)
 PASA_DE_SEGURIDAD = {"content-type", "cache-control", "etag", "last-modified", "location"}
 OFFLINE_S = 95          # sin reporte en este tiempo => caído
 RETENCION_DIAS = 30
@@ -46,6 +48,7 @@ reportes = {}           # nombre -> último reporte del agente
 pings = {}              # id nodo -> {"ok": bool, "ms": float, "ts": int}
 snmp = {}               # id nodo -> datos SNMP
 ilo = {}                # id nodo -> datos Redfish de la iLO
+scrutiny = {}           # {"ts", "hosts": {host_id: [discos]}} o {"ts", "error"}
 
 
 # ---------- ficheros con recarga por mtime ----------
@@ -458,6 +461,80 @@ def bucle_unifi():
 
 # ---------- estado agregado y alertas ----------
 
+# ---------- Scrutiny (SMART de discos) ----------
+# El nodo de la topología lleva "scrutiny": true (host_id = id del nodo) o "scrutiny": "<host_id>".
+
+SCRUTINY_VIEJO_S = 3 * 3600        # el recolector del host corre cada hora
+SMART_TEMP_AVISO, SMART_TEMP_CRITICO = 60, 70
+SMART_ESTADO = {1: "SMART indica fallo", 2: "Scrutiny lo marca como fallando", 3: "SMART y Scrutiny indican fallo"}
+
+
+def iso_a_ts(texto):
+    try:
+        return int(datetime.fromisoformat(texto.replace("Z", "+00:00")).timestamp())
+    except (AttributeError, ValueError):
+        return None
+
+
+def resumir_scrutiny(datos):
+    """/api/summary de Scrutiny -> {host_id: [discos]} con solo lo que pinta el panel."""
+    hosts = {}
+    for v in ((datos.get("data") or {}).get("summary") or {}).values():
+        d, s = v.get("device") or {}, v.get("smart") or {}
+        if d.get("archived"):
+            continue
+        temps = [t["temp"] for t in v.get("temp_history") or [] if t.get("temp")]
+        hosts.setdefault(d.get("host_id") or "", []).append({
+            "nombre": d.get("device_name") or "", "tipo": d.get("device_type") or "",
+            "modelo": d.get("model_name") or "", "serie": d.get("serial_number") or "",
+            "capacidad": d.get("capacity") or 0, "estado": d.get("device_status") or 0,
+            "temp": s.get("temp"), "horas": s.get("power_on_hours"), "lectura": iso_a_ts(s.get("collector_date")),
+            "temp_min": min(temps) if temps else None, "temp_max": max(temps) if temps else None,
+        })
+    for discos in hosts.values():
+        discos.sort(key=lambda x: (x["nombre"], x["tipo"]))
+    return hosts
+
+
+def bucle_scrutiny():
+    global scrutiny
+    while True:
+        if any(n.get("scrutiny") for n in TOPO.get()["nodos"]):
+            try:
+                with urllib.request.urlopen(SCRUTINY_URL + "/api/summary", timeout=15) as r:
+                    scrutiny = {"ts": int(time.time()), "hosts": resumir_scrutiny(json.load(r))}
+            except Exception as e:
+                scrutiny = {"ts": int(time.time()), "error": str(e)[:200]}
+        time.sleep(300)
+
+
+def scrutiny_de(nodo):
+    """Discos SMART de un nodo para estado(); None si el nodo no usa Scrutiny o aún no hay lectura."""
+    if not nodo.get("scrutiny") or not scrutiny:
+        return None
+    if scrutiny.get("error"):
+        return {"ts": scrutiny["ts"], "error": scrutiny["error"]}
+    host = nodo["scrutiny"] if isinstance(nodo["scrutiny"], str) else nodo["id"]
+    return {"ts": scrutiny["ts"], "discos": scrutiny["hosts"].get(host, [])}
+
+
+def alertas_scrutiny(a, sc, ahora):
+    add = lambda nivel, texto: a.append({"nivel": nivel, "texto": texto})
+    if sc.get("error"):
+        return add("aviso", "Scrutiny: " + sc["error"])
+    if not sc["discos"]:
+        return add("aviso", "Scrutiny: sin discos para este equipo")
+    for d in sc["discos"]:
+        nombre = f"Disco {d['tipo'] or d['nombre']}" + (f" ({d['modelo']})" if d["modelo"] else "")
+        if d["estado"]:
+            add("critico", f"{nombre}: {SMART_ESTADO.get(d['estado'], 'fallo')}")
+        elif d["temp"] and d["temp"] >= SMART_TEMP_AVISO:
+            add("critico" if d["temp"] >= SMART_TEMP_CRITICO else "aviso", f"{nombre} a {d['temp']} °C")
+    ultima = max((d["lectura"] or 0) for d in sc["discos"])
+    if ahora - ultima > SCRUTINY_VIEJO_S:
+        add("aviso", f"Scrutiny: sin lecturas SMART desde hace {(ahora - ultima) // 3600:.0f} h")
+
+
 def alertas_de(nodo, rep, ping, sn):
     a = []
     add = lambda nivel, texto: a.append({"nivel": nivel, "texto": texto})
@@ -475,6 +552,9 @@ def alertas_de(nodo, rep, ping, sn):
         alertas_ilo(a, ilo[nodo["id"]])
     if not rep or time.time() - rep["recibido"] > OFFLINE_S:
         return a
+    sc = scrutiny_de(nodo)   # solo con el equipo encendido: apagado, Scrutiny tampoco lee
+    if sc:
+        alertas_scrutiny(a, sc, time.time())
     if rep["cpu"] > 90:
         add("aviso", f"CPU al {rep['cpu']:.0f}%")
     m = rep["memoria"]
@@ -703,6 +783,7 @@ def estado():
             n["ping"] = {"ok": True, "ms": None, "ts": ahora, "unifi": True}
         n["snmp"] = {k: v for k, v in snmp.get(n["id"], {}).items() if k != "macs"} if n.get("snmp") else None
         n["ilo_datos"] = ilo.get(n["id"]) if n.get("ilo") else None
+        n["smart"] = scrutiny_de(n)
         n["alertas"] = alertas_de(n, rep, n["ping"], snmp.get(n["id"]))
         niveles = {x["nivel"] for x in n["alertas"]}
         n["salud"] = "critico" if "critico" in niveles else "aviso" if "aviso" in niveles else "ok"
@@ -954,7 +1035,7 @@ def vigilado(f):
 
 if __name__ == "__main__":
     inicializar()
-    for f in (persistir_reportes, bucle_ping, bucle_snmp, bucle_ilo, bucle_unifi, bucle_servicios, bucle_resumen, limpiar_historia):
+    for f in (persistir_reportes, bucle_ping, bucle_snmp, bucle_ilo, bucle_scrutiny, bucle_unifi, bucle_servicios, bucle_resumen, limpiar_historia):
         threading.Thread(target=vigilado(f), daemon=True).start()
     print(f"panel en :{PUERTO}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", PUERTO), H).serve_forever()
