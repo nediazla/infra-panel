@@ -250,4 +250,5 @@ header h1 { display: none; }
   #app #menu #vistas { padding: 0; }
   #app #menu #vistas a { padding: 8px 0; gap: 4px; }
   #vistas a.externa .ext { display: none; }
+  #app #menu #vistas a .txt { letter-spacing: -.02em; }
 }
