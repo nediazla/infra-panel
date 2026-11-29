@@ -243,3 +243,11 @@ header h1 { display: none; }
 /* Pestaña Seguridad: la app Next.js ocupa todo el alto disponible */
 .externa .ext { width: 12px; height: 12px; margin-left: auto; opacity: .55; }
 .en-tablet #vistas a.externa { display: none; } /* la tablet entra por /panel/: ahí /seguridad/ no existe */
+
+/* móvil: la barra de abajo usa todo el ancho para que quepan «Topología» y «Seguridad» a 11 px */
+@media (max-width: 640px) {
+  #app #menu { padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
+  #app #menu #vistas { padding: 0; }
+  #app #menu #vistas a { padding: 8px 0; gap: 4px; }
+  #vistas a.externa .ext { display: none; }
+}
