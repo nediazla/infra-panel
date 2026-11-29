@@ -16,3 +16,5 @@ node_modules/
 datos/
 panel/bin/
 panel/__pycache__/
+.impeccable/config.local.json
+.impeccable/hook.cache.json
