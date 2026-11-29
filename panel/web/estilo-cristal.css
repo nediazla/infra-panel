@@ -36,7 +36,7 @@ body::before {
   backdrop-filter: blur(18px) saturate(1.35);
   border-radius: 20px;
 }
-.dash-estado { border-left-width: 3px; border-radius: 16px; }
+.dash-estado { border-radius: 16px; }
 .dash-enlace { border-radius: 12px; }
 .tarjeta { transition: transform .2s ease, border-color .2s ease, background .2s ease; }
 .tarjeta:hover { transform: translateY(-2px); border-color: var(--borde-luz); }

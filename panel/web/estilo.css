@@ -35,9 +35,9 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: v
 /* cabecera */
 header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 20px; padding: 12px 20px; background: rgba(11, 15, 20, .92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--borde); flex-wrap: wrap; }
 .marca { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 10px; }
-.logo { width: 12px; height: 12px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 12px var(--ok); }
-.logo.aviso { background: var(--aviso); box-shadow: 0 0 12px var(--aviso); }
-.logo.critico { background: var(--critico); box-shadow: 0 0 12px var(--critico); }
+.logo { width: 12px; height: 12px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
+.logo.aviso { background: var(--aviso); box-shadow: 0 0 0 3px color-mix(in srgb, var(--aviso) 25%, transparent); }
+.logo.critico { background: var(--critico); box-shadow: 0 0 0 3px color-mix(in srgb, var(--critico) 25%, transparent); }
 #resumen { display: flex; gap: 8px; flex-wrap: wrap; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--borde); font-size: 12.5px; white-space: nowrap; }
 .chip b { font-variant-numeric: tabular-nums; }
@@ -73,9 +73,9 @@ main { padding: 16px 20px 40px; max-width: 1800px; margin: 0 auto; }
 
 /* alertas */
 #alertas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-#alertas li { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; padding: 8px 10px; background: var(--panel2); border-radius: 8px; border-left: 3px solid var(--info); cursor: pointer; }
-#alertas li.critico { border-left-color: var(--critico); }
-#alertas li.aviso { border-left-color: var(--aviso); }
+#alertas li { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; padding: 8px 10px; background: var(--panel2); border-radius: 8px; border: 1px solid color-mix(in srgb, var(--info) 30%, transparent); cursor: pointer; }
+#alertas li.critico { border-color: color-mix(in srgb, var(--critico) 40%, transparent); }
+#alertas li.aviso { border-color: color-mix(in srgb, var(--aviso) 40%, transparent); }
 #alertas li .quien { font-weight: 600; }
 #alertas li .que { grid-column: 1 / -1; color: var(--suave); font-size: 13px; }
 #alertas .vacio { border-left-color: var(--ok); color: var(--suave); cursor: default; }

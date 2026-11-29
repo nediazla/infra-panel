@@ -1,5 +1,5 @@
 /* Topología isométrica con el estilo de la demo nd2tech.com/demos/infraestructura (la dibuja pintarTopologia en app.js) */
-.red3d { background: #e8ecf1; --t-txt: #0f172a; --t-gris: #5b6678; --t-etq: #ffffff; --t-borde: rgba(15, 23, 42, .14); font-family: Inter, system-ui, sans-serif; }
+.red3d { background: #e8ecf1; --t-txt: #0f172a; --t-gris: #5b6678; --t-etq: #ffffff; --t-borde: rgba(15, 23, 42, .14); font-family: "IBM Plex Sans", system-ui, sans-serif; }
 .red3d .fondo-iso { fill: #e8ecf1; }
 /* zonas en el suelo */
 .red3d .zona-p { fill: var(--c); fill-opacity: .07; stroke: var(--c); stroke-opacity: .45; stroke-width: 1.4; stroke-dasharray: 7 6; }
@@ -28,7 +28,7 @@
 .red3d .disp { cursor: pointer; }
 .red3d .disp .halo { opacity: .5; transition: opacity .3s; }
 .red3d .disp:hover .halo { opacity: 1; }
-.red3d .disp .cuerpo { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); transform-box: fill-box; }
+.red3d .disp .cuerpo { transition: transform .35s cubic-bezier(.22, 1, .36, 1); transform-box: fill-box; }
 .red3d .disp:hover .cuerpo { transform: translateY(-4px); }
 .red3d .disp.apagado .cuerpo { filter: grayscale(1) brightness(.95); opacity: .55; }
 .red3d .disp .alarma { fill: none; stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; }
@@ -63,7 +63,7 @@
 .red-cols h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); }
 .red-cols table tr.apagado td { opacity: .55; }
 .punto-red { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--apagado); }
-.punto-red.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.punto-red.ok { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
 .red-eventos { list-style: none; margin: 0; padding: 0; max-height: 70vh; overflow-y: auto; }
 .red-eventos li { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--borde); font-size: 13px; }
 .red-eventos li code { grid-column: 2; color: var(--suave); font-size: 11.5px; }
