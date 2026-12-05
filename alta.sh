@@ -1,6 +1,7 @@
 #!/bin/bash
 # Da de alta (o reinstala) el agente en un equipo y lo registra en el panel.
 #   ./alta.sh <nombre>            nombre = alias SSH (o "work" para este equipo)
+#   AGENTE=py ./alta.sh <nombre>  instala el agente en Python (vuelta atrás) aunque exista el binario Rust
 # En equipos donde sudo pide contraseña te la pedirá.
 set -euo pipefail
 NOMBRE=${1:?uso: alta.sh <nombre>}
@@ -25,16 +26,23 @@ EOF
 )
 
 if [ "$NOMBRE" = "$(hostname)" ]; then
-    sudo bash "$BASE/agente/instalar.sh" "$NOMBRE" "$TOKEN" "$PANEL"
+    T=$(mktemp -d); cp "$BASE/agente/infra-agente.py" "$BASE/agente/instalar.sh" "$T/"
+    BIN="$BASE/agente-rs/target/x86_64-unknown-linux-musl/release/infra-agente"
+    [ -x "$BIN" ] && [ "${AGENTE:-}" != py ] && cp "$BIN" "$T/"
+    sudo AGENTE="${AGENTE:-}" bash "$T/instalar.sh" "$NOMBRE" "$TOKEN" "$PANEL"; rm -rf "$T"
     exit
 fi
 
 TMP=/tmp/infra-agente-$$
 ssh "$NOMBRE" "mkdir -p $TMP"
-scp -q "$BASE/agente/infra-agente.py" "$BASE/agente/instalar.sh" "$NOMBRE:$TMP/"
+# Binario Rust si está compilado (y no se pide AGENTE=py); el .py viaja siempre para poder volver atrás.
+BIN="$BASE/agente-rs/target/x86_64-unknown-linux-musl/release/infra-agente"
+FICHEROS=("$BASE/agente/infra-agente.py" "$BASE/agente/instalar.sh")
+[ -x "$BIN" ] && [ "${AGENTE:-}" != py ] && FICHEROS+=("$BIN")
+scp -q "${FICHEROS[@]}" "$NOMBRE:$TMP/"
 USUARIO=$(ssh "$NOMBRE" whoami)
 if [ "$USUARIO" = root ]; then
-    ssh "$NOMBRE" "bash $TMP/instalar.sh '$NOMBRE' '$TOKEN' '$PANEL'; rm -rf $TMP"
+    ssh "$NOMBRE" "AGENTE='${AGENTE:-}' bash $TMP/instalar.sh '$NOMBRE' '$TOKEN' '$PANEL'; rm -rf $TMP"
 else
-    ssh -t "$NOMBRE" "sudo bash $TMP/instalar.sh '$NOMBRE' '$TOKEN' '$PANEL'; rm -rf $TMP"
+    ssh -t "$NOMBRE" "sudo AGENTE='${AGENTE:-}' bash $TMP/instalar.sh '$NOMBRE' '$TOKEN' '$PANEL'; rm -rf $TMP"
 fi

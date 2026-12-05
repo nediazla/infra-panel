@@ -15,6 +15,8 @@ Panel propio de la infraestructura: topología, servicios, red y agentes.
 
 Los datos reales se copian diariamente desde la LXC a `/mnt/datos/copias-homelab/infra-panel/ultima.tar.gz`, con snapshot SQLite consistente y manifiesto SHA-256. Solo se conserva la última copia válida en el externo. CT 110 también está incluido en los vzdump de Proxmox1. Ventana 04:10, reintento cada media hora/al reanudar; motor en `~/agentes/forgejo/copias.py`. Ver `~/agentes/forgejo/COPIAS.md`.
 
+**Agente en Rust (2026-12):** `agente-rs/` es la traducción fiel de `agente/infra-agente.py` (mismo JSON, misma config y mismo servicio) en un binario estático de ~1 MB y sin Python. Compilar: `cd agente-rs && cargo build --release --target x86_64-unknown-linux-musl`. Con el binario compilado, `alta.sh <host>` instala el Rust; `AGENTE=py alta.sh <host>` vuelve al `.py`. Comparar los dos en un host: `comparar.py --py infra-agente.py > py.json; ./infra-agente --una-vez > rs.json; comparar.py py.json rs.json`. El descubrimiento ARP (`DESCUBRIR`) no está portado.
+
 Los agentes con `nvidia-smi` informan GPU, VRAM, temperatura y potencia; el panel muestra sus datos y conserva el histórico de la primera GPU.
 
 ## Mejoras del 2026-11-14 (ideas de `homelab-diagram`)
@@ -23,4 +25,4 @@ Los agentes con `nvidia-smi` informan GPU, VRAM, temperatura y potencia; el pane
 - **Redes** (vista Red): `datos/redes.json` (ejemplo en `datos-ejemplo/redes.json`).
 - **Exportar diagrama:** `exportar-diagrama/exportar.py --topologia … --redes … --salida out/ [--redactar] [--comprobar]` (ver su README).
 - **Aviso:** `topologia.json` guarda la cadena SNMP en el campo `snmp` de los Cisco: no compartir ni subir ese fichero sin sanear (`datos-ejemplo/` ya va redactado).
-- Pruebas: `cd panel && python3 -m unittest test_servidor && node test_web.cjs && node test_expuesto_web.cjs`; `cd agente && python3 -m unittest test_expuesto`; `cd exportar-diagrama && python3 -m unittest test_exportar`.
+- Pruebas: `cd panel && python3 -m unittest test_servidor && node test_web.cjs && node test_expuesto_web.cjs`; `cd agente && python3 -m unittest test_expuesto && ./test_instalar.sh`; `cd agente-rs && cargo test`; `cd exportar-diagrama && python3 -m unittest test_exportar`.
