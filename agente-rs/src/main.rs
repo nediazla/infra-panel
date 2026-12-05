@@ -19,8 +19,7 @@ struct Agente {
     fija: Map<String, Value>,
     cpu: fijo::Cpu,
     red: sistema::Red,
-    pve: Option<Value>,
-    pve_t: Option<Instant>,
+    pve: Arc<Mutex<Option<Value>>>,
     act: Arc<Mutex<actualizaciones::Estado>>,
 }
 
@@ -29,17 +28,13 @@ impl Agente {
         let raiz = Path::new("/");
         let fija = fijo::info_fija(raiz);
         let nombre = nombre.unwrap_or_else(|| fija["hostname"].as_str().unwrap_or("").to_string());
-        Agente { nombre, fija, cpu: fijo::Cpu::nuevo(raiz), red: sistema::Red::nuevo(raiz), pve: None, pve_t: None, act }
+        Agente { nombre, fija, cpu: fijo::Cpu::nuevo(raiz), red: sistema::Red::nuevo(raiz), pve: Arc::new(Mutex::new(None)), act }
     }
 
     /// El reporte con las mismas claves que el agente en Python.
     fn reporte(&mut self) -> Value {
         let raiz = Path::new("/");
         let (uso, iowait) = self.cpu.uso();
-        if self.pve_t.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
-            self.pve = proxmox::leer();
-            self.pve_t = Some(Instant::now());
-        }
         let mut carga = [0f64; 3];
         unsafe { libc::getloadavg(carga.as_mut_ptr(), 3) };
         let ahora = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
@@ -63,7 +58,8 @@ impl Agente {
         poner("temperaturas", json!(sistema::temperaturas(raiz)));
         poner("servicios", json!(servicios::leer()));
         poner("docker", if socket.exists() { json!(servicios::docker(socket)) } else { Value::Null });
-        poner("proxmox", self.pve.clone().unwrap_or(Value::Null));
+        // Lo refresca un hilo aparte cada 60 s (ver main); aquí solo se copia el último valor.
+        poner("proxmox", self.pve.lock().ok().and_then(|g| g.clone()).unwrap_or(Value::Null));
         poner("actualizaciones", json!(act));
         poner("vecinos", Value::Null);
         if let Some(g) = gpu::gpus(raiz) {
@@ -100,6 +96,7 @@ fn main() {
     let act = Arc::new(Mutex::new(actualizaciones::Estado::default()));
     let mut agente = Agente::nuevo(conf.get("NOMBRE").cloned(), act.clone());
     if una_vez {
+        *agente.pve.lock().unwrap() = proxmox::leer();
         std::thread::sleep(Duration::from_secs(2));
         println!("{}", serde_json::to_string_pretty(&agente.reporte()).unwrap_or_default());
         return;
@@ -110,6 +107,13 @@ fn main() {
     };
     let url = format!("{}/api/reporte", panel.trim_end_matches('/'));
     std::thread::spawn(move || actualizaciones::bucle(act));
+    // Primera lectura antes de enviar (el primer reporte ya lleva las VMs); luego, cada 60 s en su hilo.
+    *agente.pve.lock().unwrap() = proxmox::leer();
+    let pve = agente.pve.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(60));
+        proxmox::bucle(pve, proxmox::leer, Duration::from_secs(60))
+    });
     std::thread::sleep(Duration::from_secs(2));
     loop {
         let inicio = Instant::now();

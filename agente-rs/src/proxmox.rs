@@ -1,7 +1,7 @@
 //! VMs y almacenamiento del nodo Proxmox (si hay pvesh).
 use crate::util::{cmd, existe_ejecutable, redondear};
 use serde_json::{Value, json};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// `{vms, almacenamiento, version}` del nodo `nodo`; None si `recursos` no es JSON.
 /// `config_de(tipo, vmid)` devuelve la salida de `qm|pct config <vmid>`.
@@ -46,6 +46,18 @@ pub fn macs(conf: &str) -> Vec<String> {
     res
 }
 
+/// Refresca `destino` con `leer()` cada `cada`, para siempre, en el hilo que la llame.
+/// Así la lectura lenta de Proxmox (qm/pct config de cada VM) no retrasa los envíos.
+pub fn bucle(destino: Arc<Mutex<Option<Value>>>, leer: impl Fn() -> Option<Value>, cada: std::time::Duration) {
+    loop {
+        let v = leer();
+        if let Ok(mut g) = destino.lock() {
+            *g = v;
+        }
+        std::thread::sleep(cada);
+    }
+}
+
 pub fn leer() -> Option<Value> {
     if !existe_ejecutable("pvesh") {
         return None;
@@ -83,6 +95,20 @@ mod tests {
         assert_eq!(vms[1]["arranque"], false);
         assert_eq!(vms[1]["macs"], json!(["bc:24:11:8e:53:00"]));
         assert_eq!(p["almacenamiento"], json!([{"nombre": "local", "tipo": "dir", "estado": "available", "total": 5000, "usado": 1000}]));
+    }
+
+    #[test]
+    fn bucle_actualiza_sin_bloquear_al_lector() {
+        use std::time::{Duration, Instant};
+        let compartido = Arc::new(Mutex::new(None));
+        let c = compartido.clone();
+        std::thread::spawn(move || bucle(c, || { std::thread::sleep(Duration::from_millis(300)); Some(json!({"vms": []})) }, Duration::from_millis(50)));
+        // Mientras la lectura lenta está en marcha, el valor se consulta al instante (aún vacío).
+        let t = Instant::now();
+        assert!(compartido.lock().unwrap().is_none());
+        assert!(t.elapsed() < Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(600));
+        assert_eq!(*compartido.lock().unwrap(), Some(json!({"vms": []})));
     }
 
     #[test]
