@@ -29,8 +29,8 @@ if [ "$NOMBRE" = "$(hostname)" ]; then
     T=$(mktemp -d); cp "$BASE/agente/infra-agente.py" "$BASE/agente/instalar.sh" "$T/"
     BIN="$BASE/agente-rs/target/x86_64-unknown-linux-musl/release/infra-agente"
     [ -x "$BIN" ] && [ "${AGENTE:-}" != py ] && cp "$BIN" "$T/"
-    sudo AGENTE="${AGENTE:-}" bash "$T/instalar.sh" "$NOMBRE" "$TOKEN" "$PANEL"; rm -rf "$T"
-    exit
+    R=0; sudo AGENTE="${AGENTE:-}" bash "$T/instalar.sh" "$NOMBRE" "$TOKEN" "$PANEL" || R=$?; rm -rf "$T"
+    exit $R
 fi
 
 TMP=/tmp/infra-agente-$$
@@ -42,7 +42,7 @@ FICHEROS=("$BASE/agente/infra-agente.py" "$BASE/agente/instalar.sh")
 scp -q "${FICHEROS[@]}" "$NOMBRE:$TMP/"
 USUARIO=$(ssh "$NOMBRE" whoami)
 if [ "$USUARIO" = root ]; then
-    ssh "$NOMBRE" "AGENTE='${AGENTE:-}' bash $TMP/instalar.sh '$NOMBRE' '$TOKEN' '$PANEL'; rm -rf $TMP"
+    ssh "$NOMBRE" "AGENTE='${AGENTE:-}' bash $TMP/instalar.sh '$NOMBRE' '$TOKEN' '$PANEL'; r=\$?; rm -rf $TMP; exit \$r"
 else
-    ssh -t "$NOMBRE" "sudo AGENTE='${AGENTE:-}' bash $TMP/instalar.sh '$NOMBRE' '$TOKEN' '$PANEL'; rm -rf $TMP"
+    ssh -t "$NOMBRE" "sudo AGENTE='${AGENTE:-}' bash $TMP/instalar.sh '$NOMBRE' '$TOKEN' '$PANEL'; r=\$?; rm -rf $TMP; exit \$r"
 fi
