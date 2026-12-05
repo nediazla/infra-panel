@@ -18,3 +18,4 @@ panel/bin/
 panel/__pycache__/
 .impeccable/config.local.json
 .impeccable/hook.cache.json
+agente-rs/target/
