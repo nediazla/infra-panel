@@ -1,0 +1,7 @@
+/dev/sda1 / ext4 rw 0 0
+tmpfs /run tmpfs rw 0 0
+/dev/sda1 /otra ext4 rw 0 0
+/dev/loop0 /snap/core snap squashfs 0 0
+/dev/loop1 /snap/x ext4 rw 0 0
+/dev/sdb1 /mnt/mi\040disco xfs rw 0 0
+/dev/sdc1 /boot/efi vfat rw 0 0
