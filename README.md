@@ -15,7 +15,7 @@ Panel propio de la infraestructura: topología, servicios, red y agentes.
 
 Los datos reales se copian diariamente desde la LXC a `/mnt/datos/copias-homelab/infra-panel/ultima.tar.gz`, con snapshot SQLite consistente y manifiesto SHA-256. Solo se conserva la última copia válida en el externo. CT 110 también está incluido en los vzdump de Proxmox1. Ventana 04:10, reintento cada media hora/al reanudar; motor en `~/agentes/forgejo/copias.py`. Ver `~/agentes/forgejo/COPIAS.md`.
 
-**Agente en Rust (2026-12):** `agente-rs/` es la traducción fiel de `agente/infra-agente.py` (mismo JSON, misma config y mismo servicio) en un binario estático de ~1 MB y sin Python. Compilar: `cd agente-rs && cargo build --release --target x86_64-unknown-linux-musl`. Con el binario compilado, `alta.sh <host>` instala el Rust; `AGENTE=py alta.sh <host>` vuelve al `.py`. Comparar los dos en un host: `comparar.py --py infra-agente.py > py.json; ./infra-agente --una-vez > rs.json; comparar.py py.json rs.json`. El descubrimiento ARP (`DESCUBRIR`) no está portado.
+**Agente (Rust, desde 2026-12):** `agente-rs/` → binario estático de ~1 MB (no necesita Python en los hosts; ~1 MB de RAM). Compilar: `cd agente-rs && cargo build --release --target x86_64-unknown-linux-musl`. `alta.sh <host>` lo instala: antes comprueba que funciona en el host (`infra-agente --una-vez` imprime el reporte sin enviarlo) y, si el agente nuevo no arranca, restaura la unidad anterior. El agente en Python (`infra-agente.py`) se retiró el 2026-12-05; está en el historial de git. El descubrimiento ARP (`DESCUBRIR`) no existe en la versión Rust.
 
 Los agentes con `nvidia-smi` informan GPU, VRAM, temperatura y potencia; el panel muestra sus datos y conserva el histórico de la primera GPU.
 

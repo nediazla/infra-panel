@@ -1,55 +1,44 @@
 #!/bin/bash
-# Instala/actualiza el agente en este equipo. Uso (root): instalar.sh <nombre> <token> <url-panel>
-# Si junto a este script está el binario «infra-agente» (Rust) se instala ese; con AGENTE=py, o sin binario, el .py.
-# DRY=1: solo muestra qué instalaría y la unidad, sin tocar nada.
+# Instala/actualiza el agente (binario Rust «infra-agente», junto a este script). Uso (root): instalar.sh <nombre> <token> <url-panel>
+# Antes de tocar nada comprueba que el binario funciona aquí; si el agente nuevo no arranca, restaura la unidad anterior.
+# DRY=1: solo muestra qué haría, sin tocar nada.
 set -euo pipefail
 NOMBRE=${1:?nombre}; TOKEN=${2:?token}; PANEL=${3:?url del panel}
 DIR=$(dirname "$(readlink -f "$0")")
 LIB=/usr/local/lib/infra-agente
+UNIT=/etc/systemd/system/infra-agente.service
 
-# El binario solo se elige si de verdad funciona aquí (genera un reporte); si no, el .py.
-# (Se captura la salida entera: con pipefail, «| grep -q» podría cortar al binario con SIGPIPE.)
-PRUEBA=""
-if [ -x "$DIR/infra-agente" ] && [ "${AGENTE:-}" != py ]; then
-    PRUEBA=$(timeout 60 "$DIR/infra-agente" --una-vez 2>/dev/null || true)
-fi
-if [[ "$PRUEBA" == *'"agente"'* ]]; then
-    FICHERO=infra-agente; EXEC="$LIB/infra-agente"; MEMORIA=64M
-else
-    [ -x "$DIR/infra-agente" ] && [ "${AGENTE:-}" != py ] && echo "aviso: el binario Rust no funciona en este equipo; se instala el .py"
-    FICHERO=infra-agente.py; EXEC="/usr/bin/python3 $LIB/infra-agente.py"; MEMORIA=400M
-fi
+[ -x "$DIR/infra-agente" ] || { echo "falta el binario $DIR/infra-agente (compilar agente-rs)"; exit 1; }
+# Se captura la salida entera: con pipefail, «| grep -q» podría cortar al binario con SIGPIPE.
+PRUEBA=$(timeout 60 "$DIR/infra-agente" --una-vez 2>/dev/null || true)
+[[ "$PRUEBA" == *'"agente"'* ]] || { echo "el binario no funciona en este equipo; no se cambia nada"; exit 1; }
+
 UNIDAD="[Unit]
 Description=Agente del panel de infraestructura
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=$EXEC
+ExecStart=$LIB/infra-agente
 Restart=always
 RestartSec=10
 Nice=10
 CPUQuota=25%
-MemoryMax=$MEMORIA
+MemoryMax=64M
 
 [Install]
 WantedBy=multi-user.target"
 
 if [ "${DRY:-}" = 1 ]; then
-    echo "instalaría $DIR/$FICHERO en $LIB/$FICHERO"
-    [ "$FICHERO" = infra-agente.py ] || echo "instalaría $DIR/infra-agente.py en $LIB/infra-agente.py (vuelta atrás)"
+    echo "instalaría $DIR/infra-agente en $LIB/infra-agente"
     echo "$UNIDAD"
-    [ "${FALLO_ARRANQUE:-}" = 1 ] && echo "si no arranca: restauraría la unidad anterior"
+    echo "si arranca: borraría $LIB/infra-agente.py y las copias .anterior"
     exit 0
 fi
 
 [ "$(id -u)" = 0 ] || { echo "ejecutar como root"; exit 1; }
-[ "$FICHERO" = infra-agente ] || command -v python3 >/dev/null || { echo "falta python3"; exit 1; }
-
-UNIT=/etc/systemd/system/infra-agente.service
 install -d -m 755 "$LIB"
-install -m 755 "$DIR/$FICHERO" "$LIB/$FICHERO"
-[ "$FICHERO" = infra-agente.py ] || [ ! -f "$DIR/infra-agente.py" ] || install -m 755 "$DIR/infra-agente.py" "$LIB/infra-agente.py"
+install -m 755 "$DIR/infra-agente" "$LIB/infra-agente"
 # Copia de lo anterior para restaurarlo si el agente nuevo no arranca.
 [ -f "$UNIT" ] && cp -p "$UNIT" "$UNIT.anterior"
 [ -f /etc/infra-agente.conf ] && cp -p /etc/infra-agente.conf /etc/infra-agente.conf.anterior
@@ -71,4 +60,6 @@ if ! systemctl is-active --quiet infra-agente; then
     fi
     exit 1
 fi
+# Arranca: fuera el agente en Python y las copias.
+rm -f "$LIB/infra-agente.py" "$UNIT.anterior" /etc/infra-agente.conf.anterior
 systemctl is-active infra-agente
