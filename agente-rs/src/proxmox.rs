@@ -58,6 +58,20 @@ pub fn bucle(destino: Arc<Mutex<Option<Value>>>, leer: impl Fn() -> Option<Value
     }
 }
 
+/// Config actual de una VM/LXC leída de /etc/pve (sin lanzar qm/pct, que son Perl y lentos):
+/// sin las secciones de instantáneas `[nombre]` ni los comentarios `#`. "" si no existe.
+pub fn config_pve(raiz: &std::path::Path, nodo: &str, tipo: &str, vmid: u64) -> String {
+    let carpeta = if tipo == "qemu" { "qemu-server" } else { "lxc" };
+    let ruta = raiz.join("etc/pve/nodes").join(nodo).join(carpeta).join(format!("{vmid}.conf"));
+    let texto = std::fs::read_to_string(ruta).unwrap_or_default();
+    texto
+        .lines()
+        .take_while(|l| !l.starts_with('['))
+        .filter(|l| !l.starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 pub fn leer() -> Option<Value> {
     if !existe_ejecutable("pvesh") {
         return None;
@@ -66,7 +80,13 @@ pub fn leer() -> Option<Value> {
     let version = VERSION.get_or_init(|| cmd(&["pveversion"], 60).trim().to_string());
     let recursos = cmd(&["pvesh", "get", "/cluster/resources", "--output-format", "json"], 60);
     let recursos = if recursos.trim().is_empty() { "[]".to_string() } else { recursos };
-    parse(&recursos, &crate::fijo::hostname(), |tipo, id| {
+    let nodo = crate::fijo::hostname();
+    parse(&recursos, &nodo, |tipo, id| {
+        let c = config_pve(std::path::Path::new("/"), &nodo, tipo, id);
+        if !c.is_empty() {
+            return c;
+        }
+        // Sin fichero (caso raro): como antes, con qm/pct.
         cmd(&[if tipo == "qemu" { "qm" } else { "pct" }, "config", &id.to_string()], 60)
     }, version)
 }
@@ -109,6 +129,15 @@ mod tests {
         assert!(t.elapsed() < Duration::from_millis(100));
         std::thread::sleep(Duration::from_millis(600));
         assert_eq!(*compartido.lock().unwrap(), Some(json!({"vms": []})));
+    }
+
+    #[test]
+    fn config_de_fichero_sin_instantaneas() {
+        let raiz = std::path::Path::new("tests/fixtures/raiz4");
+        let c = config_pve(raiz, "dl380", "lxc", 125);
+        assert_eq!(macs(&c), ["bc:24:11:8e:53:00"]);
+        assert!(!c.contains("onboot: 1"), "el onboot de la instantánea no cuenta");
+        assert_eq!(config_pve(raiz, "dl380", "qemu", 999), "");
     }
 
     #[test]
