@@ -1,0 +1,2 @@
+[{"Names":["/web"],"Image":"nginx:1","State":"running","Status":"Up 2 hours","Labels":{"com.docker.compose.project":"sitio"},"Ports":[{"PrivatePort":80,"PublicPort":8080},{"PrivatePort":80,"PublicPort":8080},{"PrivatePort":443,"PublicPort":443},{"PrivatePort":9000}]},
+ {"Names":["/db"],"Image":"postgres","State":"exited","Status":"Exited (0)","Labels":{},"Ports":[]}]

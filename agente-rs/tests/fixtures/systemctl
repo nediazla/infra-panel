@@ -1,0 +1,5 @@
+cron.service                 loaded    active   running Regular background program processing daemon
+ssh.service                  loaded    failed   failed  OpenBSD Secure Shell server
+apt-daily.service            loaded    inactive dead    Daily apt download activities
+plymouth.service             not-found inactive dead    plymouth.service
+oneshot.service              loaded    active   exited
