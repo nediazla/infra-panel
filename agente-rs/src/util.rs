@@ -13,39 +13,50 @@ pub fn leer(ruta: &Path, defecto: &str) -> String {
 /// Ejecuta un comando y devuelve su salida estándar; "" si falla, no existe o vence el tiempo.
 pub fn cmd(args: &[&str], timeout_s: u64) -> String {
     use std::io::Read;
+    use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
+    use std::sync::mpsc;
     use std::time::{Duration, Instant};
     let Some((prog, resto)) = args.split_first() else { return String::new() };
+    // Grupo de procesos propio: al vencer el plazo se mata también a los descendientes.
     let Ok(mut hijo) = Command::new(prog)
         .args(resto)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
+        .process_group(0)
         .spawn()
     else {
         return String::new();
     };
-    // La salida se lee en otro hilo para que un proceso que escribe mucho no se bloquee.
-    let mut salida = hijo.stdout.take().unwrap();
-    let lector = std::thread::spawn(move || {
+    let pid = hijo.id() as i32;
+    let Some(mut salida) = hijo.stdout.take() else { return String::new() };
+    // La salida se lee en otro hilo (hasta 16 MiB) y llega por un canal con plazo:
+    // un descendiente que herede la tubería no puede bloquear el agente.
+    let (tx, rx) = mpsc::channel();
+    let lanzado = std::thread::Builder::new().spawn(move || {
         let mut b = Vec::new();
-        let _ = salida.read_to_end(&mut b);
-        b
+        let _ = (&mut salida).take(16 << 20).read_to_end(&mut b);
+        let _ = tx.send(b);
     });
     let limite = Instant::now() + Duration::from_secs(timeout_s);
-    loop {
+    let leido = lanzado.ok().and_then(|_| rx.recv_timeout(limite.saturating_duration_since(Instant::now())).ok());
+    // El proceso ya cerró la salida (o se acabó el plazo): esperar lo que quede del plazo a que termine.
+    let mut terminado = false;
+    while Instant::now() < limite || leido.is_some() {
         match hijo.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(_)) => { terminado = true; break; }
             Ok(None) if Instant::now() < limite => std::thread::sleep(Duration::from_millis(20)),
-            _ => {
-                let _ = hijo.kill();
-                let _ = hijo.wait();
-                return String::new();
-            }
+            _ => break,
         }
     }
-    let b = lector.join().unwrap_or_default();
-    String::from_utf8_lossy(&b).into_owned()
+    if !terminado || leido.is_none() {
+        unsafe { libc::kill(-pid, libc::SIGKILL) };
+        // Recoger el proceso sin bloquear el agente (podría estar en E/S ininterrumpible).
+        let _ = std::thread::Builder::new().spawn(move || { let _ = hijo.wait(); });
+        return String::new();
+    }
+    String::from_utf8_lossy(&leido.unwrap_or_default()).into_owned()
 }
 
 /// ¿Hay un ejecutable con ese nombre en el PATH?
@@ -99,6 +110,14 @@ mod tests {
         assert_eq!(cmd(&["sleep", "3"], 1), "");
         assert!(t.elapsed().as_secs_f64() < 2.5);
         assert_eq!(cmd(&["echo", "hola"], 5), "hola\n");
+    }
+
+    #[test]
+    fn cmd_no_espera_a_los_nietos() {
+        // sh termina enseguida, pero «sleep» hereda la tubería: no hay que esperar a que acabe.
+        let t = std::time::Instant::now();
+        let _ = cmd(&["sh", "-c", "sleep 5 & echo hola"], 1);
+        assert!(t.elapsed().as_secs_f64() < 2.5, "tardó {:?}", t.elapsed());
     }
 
     #[test]
