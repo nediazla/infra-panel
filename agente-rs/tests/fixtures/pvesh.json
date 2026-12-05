@@ -1,0 +1,6 @@
+[{"cpu":0.0338421182823701,"disk":0,"id":"qemu/100","maxcpu":4,"maxdisk":85899345920,"maxmem":4294967296,"mem":3364569088,"name":"unifi","node":"dl380","status":"running","type":"qemu","uptime":1000,"vmid":100},
+ {"cpu":0,"id":"lxc/110","maxcpu":1,"maxdisk":4294967296,"maxmem":536870912,"mem":0,"name":"panel","node":"dl380","status":"stopped","type":"lxc","uptime":0,"vmid":110},
+ {"cpu":0.5,"id":"qemu/200","maxcpu":2,"name":"otra","node":"proxmox2","status":"running","type":"qemu","vmid":200},
+ {"id":"node/dl380","node":"dl380","type":"node","status":"online"},
+ {"disk":1000,"id":"storage/dl380/local","maxdisk":5000,"node":"dl380","plugintype":"dir","status":"available","storage":"local","type":"storage"},
+ {"disk":1,"id":"storage/proxmox2/local","maxdisk":2,"node":"proxmox2","plugintype":"dir","status":"available","storage":"local","type":"storage"}]
