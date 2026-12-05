@@ -21,7 +21,7 @@ comprobar "binario que no arranca → error" "$s" "no funciona en este equipo"
 printf '#!/bin/sh\n[ "$1" = --una-vez ] && echo "{\\"agente\\": \\"2.0-rs\\"}"\n' > "$T/infra-agente"
 s=$(DRY=1 bash "$T/instalar.sh" n t http://p 2>&1)
 comprobar "con binario → Rust" "$s" "ExecStart=/usr/local/lib/infra-agente/infra-agente$"
-comprobar "con binario → MemoryMax=64M" "$s" "MemoryMax=64M"
+comprobar "con binario → MemoryMax=400M (qm/pct config cuentan en el cgroup)" "$s" "MemoryMax=400M"
 comprobar "con binario → borra el .py viejo al arrancar" "$s" "borraría .*infra-agente.py"
 no_contiene "sin rastro de python3" "$s" "python3"
 bash -n "$DIR/instalar.sh" && bash -n "$DIR/../alta.sh" && echo "ok   sintaxis" || fallos=1

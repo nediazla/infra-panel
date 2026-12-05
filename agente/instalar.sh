@@ -23,8 +23,9 @@ ExecStart=$LIB/infra-agente
 Restart=always
 RestartSec=10
 Nice=10
+# El tope incluye los procesos hijos (qm/pct config en Proxmox gastan decenas de MB); el agente solo ~1 MB.
 CPUQuota=25%
-MemoryMax=64M
+MemoryMax=400M
 
 [Install]
 WantedBy=multi-user.target"
