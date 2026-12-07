@@ -14,6 +14,11 @@ mod global;
 mod estado;
 mod servicios;
 mod sesion;
+mod http;
+mod proxy;
+mod bucles;
+#[cfg(test)]
+mod http_tests;
 
 use std::path::PathBuf;
 
@@ -47,4 +52,19 @@ fn main() {
         println!("{}", estado::estado(&g, ahora));
         return;
     }
+    let g = std::sync::Arc::new(global_desde_entorno());
+    if let Err(e) = sesion::inicializar(&g.datos) {
+        eprintln!("no se pudo preparar {}: {e}", g.datos.dir.display());
+        std::process::exit(1);
+    }
+    let puerto: u16 = env("PUERTO", "8095").parse().unwrap_or(8095);
+    let l = match std::net::TcpListener::bind(("0.0.0.0", puerto)) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("no se pudo escuchar en :{puerto}: {e}");
+            std::process::exit(1);
+        }
+    };
+    println!("panel en :{puerto}");
+    http::servir_en(l, g);
 }

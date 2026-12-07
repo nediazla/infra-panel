@@ -24,9 +24,22 @@ pub struct Muestra {
     pub gpu_w: Option<f64>,
 }
 
+static PREPARADAS: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// Conexión nueva (como `db()` del `.py`); el esquema y la migración solo la primera vez por carpeta.
 pub fn abrir(dir: &Path) -> rusqlite::Result<Connection> {
     let c = Connection::open(dir.join("historia.sqlite"))?;
     c.busy_timeout(Duration::from_secs(30))?;
+    let mut hechas = PREPARADAS.lock().unwrap_or_else(|e| e.into_inner());
+    if hechas.iter().any(|d| d == dir) {
+        return Ok(c);
+    }
+    preparar(&c)?;
+    hechas.push(dir.to_path_buf());
+    Ok(c)
+}
+
+fn preparar(c: &Connection) -> rusqlite::Result<()> {
     // WAL: las lecturas largas (panorama, historia) no bloquean a los bucles que escriben
     c.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(()))?;
     c.execute_batch(
@@ -48,7 +61,7 @@ pub fn abrir(dir: &Path) -> rusqlite::Result<Connection> {
             c.execute(&format!("ALTER TABLE m ADD COLUMN {col} REAL"), [])?;
         }
     }
-    Ok(c)
+    Ok(())
 }
 
 pub fn guardar_muestra(c: &Connection, host: &str, m: &Muestra, ts: i64) -> rusqlite::Result<()> {
