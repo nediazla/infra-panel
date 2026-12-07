@@ -10,6 +10,8 @@ use std::time::SystemTime;
 struct Cache {
     mtime: Option<SystemTime>,
     datos: Option<Value>,
+    /// mtime del último fallo avisado (para no repetir el aviso cada vez que se lee)
+    avisado: Option<SystemTime>,
 }
 
 pub struct Json {
@@ -20,7 +22,7 @@ pub struct Json {
 
 impl Json {
     pub fn new(dir: &Path, nombre: &str, defecto: Value) -> Self {
-        Json { ruta: dir.join(nombre), defecto, cache: Mutex::new(Cache { mtime: None, datos: None }) }
+        Json { ruta: dir.join(nombre), defecto, cache: Mutex::new(Cache { mtime: None, datos: None, avisado: None }) }
     }
 
     /// Contenido actual. Si el mtime cambió (aunque retroceda) se relee; si el fichero no existe, el defecto.
@@ -31,12 +33,17 @@ impl Json {
         };
         let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         if c.mtime != Some(m) {
-            match fs::read(&self.ruta).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
-                Some(v) => {
+            let leido = fs::read(&self.ruta).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|e| e.to_string()));
+            match leido {
+                Ok(v) => {
                     c.datos = Some(v);
                     c.mtime = Some(m);
                 }
-                None => eprintln!("{}: JSON ilegible, se usa la versión anterior", self.ruta.display()),
+                Err(e) if c.avisado != Some(m) => {
+                    eprintln!("{}: no se puede leer ({e}); se usa la versión anterior", self.ruta.display());
+                    c.avisado = Some(m);
+                }
+                Err(_) => {}
             }
         }
         c.datos.clone().unwrap_or_else(|| self.defecto.clone())
