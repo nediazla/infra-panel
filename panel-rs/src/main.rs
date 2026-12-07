@@ -2,5 +2,6 @@
 
 mod ficheros;
 mod historia;
+mod reporte;
 
 fn main() {}
