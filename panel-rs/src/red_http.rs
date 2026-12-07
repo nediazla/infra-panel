@@ -15,7 +15,11 @@ fn base(timeout_s: u64, verificar: bool, redirecciones: u32, status_error: bool)
         .timeout_global(Some(Duration::from_secs(timeout_s)))
         .max_redirects(redirecciones)
         .http_status_as_error(status_error)
-        .user_agent("infra-panel");
+        .user_agent("infra-panel")
+        // una conexión nueva por petición, como urllib: la iLO 4 cierra la conexión tras cada respuesta
+        // y reutilizarla daba «Peer disconnected» en una de cada dos lecturas
+        .max_idle_connections(0)
+        .max_idle_connections_per_host(0);
     c = c.tls_config(tls().build());
     if !verificar {
         // Certificados autofirmados (iLO, UniFi, servicios internos). Además la iLO .152 firma con RSA de

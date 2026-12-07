@@ -11,8 +11,8 @@ Environment=DATOS=/opt/infra-panel/datos WEB=/opt/infra-panel/panel/web MALLOC_A
 ExecStart=/opt/infra-panel/panel/bin/infra-panel
 Restart=always
 RestartSec=5
-# los ping y snmpbulkwalk cuentan en el cgroup
-MemoryMax=100M
+# sin MemoryMax, como el .py: la caché de páginas del histórico (~265 MB) cuenta en el cgroup y con un límite bajo
+# la limpieza horaria tardaba >30 s y bloqueaba la base de datos («database is locked»)
 
 [Install]
 WantedBy=multi-user.target
