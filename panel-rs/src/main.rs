@@ -10,5 +10,40 @@ mod snmp;
 mod ilo;
 mod unifi;
 mod red_http;
+mod global;
+mod estado;
+mod servicios;
 
-fn main() {}
+use std::path::PathBuf;
+
+fn env(k: &str, defecto: &str) -> String {
+    std::env::var(k).unwrap_or_else(|_| defecto.to_string())
+}
+
+fn global_desde_entorno() -> global::Global {
+    let datos = PathBuf::from(env("DATOS", "/datos"));
+    let web = std::env::var("WEB").map(PathBuf::from).unwrap_or_else(|_| {
+        let exe = std::env::current_exe().unwrap_or_default();
+        exe.parent().and_then(|p| p.parent()).map(|p| p.join("web")).unwrap_or_else(|| PathBuf::from("web"))
+    });
+    global::Global::new(
+        &datos,
+        &web,
+        &env("SEGURIDAD_URL", "http://192.168.1.229:3100"),
+        &env("SCRUTINY_URL", "http://192.168.1.248:8080"),
+    )
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let opcion = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
+    if let Some(fijo) = opcion("--estado-fijo") {
+        // solo para pruebas: estado() con un estado en memoria fijo y un reloj fijo
+        let g = global_desde_entorno();
+        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(fijo).expect("leer fijo")).expect("JSON fijo");
+        g.cargar_fijo(&v);
+        let ahora: f64 = opcion("--ahora").and_then(|a| a.parse().ok()).unwrap_or(0.0);
+        println!("{}", estado::estado(&g, ahora));
+        return;
+    }
+}
