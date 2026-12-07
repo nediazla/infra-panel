@@ -11,6 +11,8 @@ CATALOGO = {
     "gym.nd2tech.com": dict(servicio="openGym (seguimiento de entrenos)", auth="Solo por invitación (INVITE_ONLY)", riesgo="bajo", notas=""),
     "vault.nd2tech.com": dict(servicio="Vaultwarden (contraseñas)", auth="Cuenta propia; registro cerrado; /admin bloqueado desde Internet", riesgo="medio",
         notas="Dato crítico: mantener 2FA activo y el contenedor al día."),
+    "labs.nd2tech.com": dict(servicio="nd2tech Labs (labs de red, CT 131 labs)", auth="Registro abierto, pero cada alumno queda pendiente hasta que Nelson lo autoriza; /admin solo administradores",
+        riesgo="medio", notas="App propia Node/Fastify; registro público expuesto a spam y fuerza bruta."),
 }
 PUERTOS = {
     ("tcp", 443): ("HTTPS (Caddy)", "bajo", "Termina TLS y reenvía a los dominios de arriba."),
