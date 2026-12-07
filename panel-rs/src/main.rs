@@ -13,6 +13,7 @@ mod red_http;
 mod global;
 mod estado;
 mod servicios;
+mod sesion;
 
 use std::path::PathBuf;
 
