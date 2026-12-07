@@ -4,17 +4,24 @@ use std::time::Duration;
 use ureq::Agent;
 use ureq::tls::TlsConfig;
 
+/// ring como proveedor criptográfico (aws-lc no compila en estático con musl sin su toolchain C).
+#[allow(deprecated)]
+fn tls() -> ureq::tls::TlsConfigBuilder {
+    TlsConfig::builder().unversioned_rustls_crypto_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
+}
+
 fn base(timeout_s: u64, verificar: bool, redirecciones: u32, status_error: bool) -> Agent {
     let mut c = Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(timeout_s)))
         .max_redirects(redirecciones)
         .http_status_as_error(status_error)
         .user_agent("infra-panel");
+    c = c.tls_config(tls().build());
     if !verificar {
         // Certificados autofirmados (iLO, UniFi, servicios internos). Además la iLO .152 firma con RSA de
         // 1024 bits, que rustls rechaza: sin verificar el certificado, comprobar la firma no protege de nada,
         // así que esto equivale al CERT_NONE del `.py`.
-        c = c.tls_config(TlsConfig::builder().disable_verification(true).build());
+        c = c.tls_config(tls().disable_verification(true).build());
     }
     c.build().into()
 }

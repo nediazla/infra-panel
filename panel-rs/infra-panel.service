@@ -1,0 +1,18 @@
+# /etc/systemd/system/infra-panel.service — servidor del panel en Rust (sustituye a servidor.py)
+# Vuelta atrás: ExecStart=/usr/bin/python3 /opt/infra-panel/panel/servidor.py y quitar WEB/MALLOC_ARENA_MAX
+[Unit]
+Description=Panel de infraestructura (:8095)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=panel
+Environment=DATOS=/opt/infra-panel/datos WEB=/opt/infra-panel/panel/web MALLOC_ARENA_MAX=2
+ExecStart=/opt/infra-panel/panel/bin/infra-panel
+Restart=always
+RestartSec=5
+# los ping y snmpbulkwalk cuentan en el cgroup
+MemoryMax=100M
+
+[Install]
+WantedBy=multi-user.target

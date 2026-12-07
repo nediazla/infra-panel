@@ -57,6 +57,13 @@ fn main() {
         eprintln!("no se pudo preparar {}: {e}", g.datos.dir.display());
         std::process::exit(1);
     }
+    bucles::arrancar_todos(&g);
+    if args.iter().any(|a| a == "--estado-una-vez") {
+        // para comparar sin navegador: una vuelta de los bucles y el estado por stdout
+        std::thread::sleep(std::time::Duration::from_secs(100));
+        println!("{}", estado::estado(&g, std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64()));
+        return;
+    }
     let puerto: u16 = env("PUERTO", "8095").parse().unwrap_or(8095);
     let l = match std::net::TcpListener::bind(("0.0.0.0", puerto)) {
         Ok(l) => l,
