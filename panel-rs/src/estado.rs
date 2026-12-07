@@ -71,6 +71,7 @@ pub fn estado(g: &Global, ahora: f64) -> Value {
     }
     // WiFi: lo que el AP UniFi tiene conectado cuelga de él; lo demás, de la WiFi del router (datos de hace < 5 min)
     {
+        let reg = g.datos.registro.get(); // fuera del candado: puede leer disco
         let u = l(&g.unifi);
         if ids.contains(UNIFI_AP) && ahora - u.ts < 300.0 {
             let mut macs_agente: HashMap<&str, HashSet<String>> = HashMap::new();
@@ -107,7 +108,6 @@ pub fn estado(g: &Global, ahora: f64) -> Value {
             conocidas.extend(mac_a_nodo.keys().cloned());
             let ips: HashSet<String> =
                 nodos.iter().filter(|n| verdad(n.get("ip"))).filter_map(|n| n.get("ip").and_then(Value::as_str).map(String::from)).collect();
-            let reg = g.datos.registro.get();
             for c in &u.lista {
                 let mac = mac_min(c.get("macAddress"));
                 let ip = c.get("ipAddress").cloned().unwrap_or(Value::Null);

@@ -29,7 +29,7 @@ use crate::historia::Muestra;
 use crate::py::{s, verdad};
 use regex::Regex;
 use std::collections::HashSet;
-use std::net::{SocketAddr, TcpStream};
+use std::net::{TcpStream, ToSocketAddrs};
 use std::process::Command;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -61,19 +61,22 @@ fn ping_ms(g: &Global, id: &str) -> Option<f64> {
 fn en_paralelo<T: Sync, U: Send>(items: &[T], n: usize, f: impl Fn(&T) -> U + Sync) -> Vec<U> {
     let sig = AtomicUsize::new(0);
     let res: std::sync::Mutex<Vec<Option<U>>> = std::sync::Mutex::new((0..items.len()).map(|_| None).collect());
-    std::thread::scope(|sc| {
-        for _ in 0..n.min(items.len()) {
-            sc.spawn(|| {
-                loop {
-                    let i = sig.fetch_add(1, Ordering::SeqCst);
-                    if i >= items.len() {
-                        break;
-                    }
-                    let u = f(&items[i]);
-                    l(&res)[i] = Some(u);
-                }
-            });
+    let trabajar = || {
+        loop {
+            let i = sig.fetch_add(1, Ordering::SeqCst);
+            if i >= items.len() {
+                break;
+            }
+            let u = f(&items[i]);
+            l(&res)[i] = Some(u);
         }
+    };
+    std::thread::scope(|sc| {
+        for _ in 1..n.min(items.len()) {
+            // sin hilos libres sigue con menos (Scope::spawn haría panic y tumbaría el panel)
+            let _ = std::thread::Builder::new().spawn_scoped(sc, trabajar);
+        }
+        trabajar();
     });
     res.into_inner().unwrap_or_else(|e| e.into_inner()).into_iter().map(|u| u.expect("todos calculados")).collect()
 }
@@ -121,24 +124,46 @@ pub fn limpiar_historia(g: &Global) -> R {
 static TIEMPO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"time=([\d.]+)").unwrap());
 
 pub fn hacer_ping(ip: &str, puertos_tcp: &[u16]) -> Option<f64> {
-    let out = Command::new("ping").args(["-c", "1", "-W", "1", ip]).output().ok();
-    let texto = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    let texto = salida_con_plazo(Command::new("ping").args(["-c", "1", "-W", "1", ip]), Duration::from_secs(5));
     if let Some(m) = TIEMPO.captures(&texto).and_then(|c| c[1].parse::<f64>().ok()) {
         return Some(m);
     }
     // equipos que bloquean ICMP (Windows, Amazon...): basta con que abra un puerto
-    for p in puertos_tcp {
-        let Ok(dir) = format!("{ip}:{p}").parse::<SocketAddr>() else { continue };
-        let t = Instant::now();
-        if TcpStream::connect_timeout(&dir, Duration::from_millis(1500)).is_ok() {
-            return Some(historia::redondear(t.elapsed().as_secs_f64() * 1000.0, 1));
+    puertos_tcp.iter().find_map(|p| tcp_abierto(ip, *p))
+}
+
+/// stdout de un comando, matándolo si pasa del plazo (un DNS atascado no congela la ronda entera).
+fn salida_con_plazo(c: &mut Command, plazo: Duration) -> String {
+    use std::io::Read;
+    let Ok(mut h) = c.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn() else { return String::new() };
+    let fin = Instant::now() + plazo;
+    while matches!(h.try_wait(), Ok(None)) {
+        if Instant::now() > fin {
+            let _ = h.kill();
+            break;
         }
+        std::thread::sleep(Duration::from_millis(50));
     }
-    None
+    let _ = h.wait();
+    let mut texto = String::new();
+    if let Some(mut o) = h.stdout.take() {
+        let _ = o.read_to_string(&mut texto);
+    }
+    texto
+}
+
+fn tcp_abierto(ip: &str, p: u16) -> Option<f64> {
+    // todas las direcciones del nombre, como socket.create_connection
+    (ip, p).to_socket_addrs().ok()?.find_map(|dir| {
+        let t = Instant::now();
+        TcpStream::connect_timeout(&dir, Duration::from_millis(1500)).ok()?;
+        Some(historia::redondear(t.elapsed().as_secs_f64() * 1000.0, 1))
+    })
 }
 
 pub fn bucle_ping(g: &Global) -> R {
     loop {
+        let mut fallo: Option<String> = None;
         let nodos: Vec<Value> = g
             .datos
             .nodos()
@@ -146,15 +171,20 @@ pub fn bucle_ping(g: &Global) -> R {
             .filter(|n| verdad(n.get("ip")) && n.get("ping").is_none_or(|p| verdad(Some(p))))
             .collect();
         let res = en_paralelo(&nodos, 16, |n| {
-            let tcp: Vec<u16> = n.get("tcp").and_then(Value::as_array).into_iter().flatten().filter_map(|p| p.as_u64().map(|p| p as u16)).collect();
+            let tcp: Vec<u16> = n.get("tcp").and_then(Value::as_array).into_iter().flatten().filter_map(|p| p.as_u64().and_then(|p| u16::try_from(p).ok())).collect();
             hacer_ping(s(n, "ip"), &tcp)
         });
         for (n, ms) in nodos.iter().zip(res) {
             let id = s(n, "id").to_string();
             l(&g.pings).insert(id.clone(), json!({"ok": ms.is_some(), "ms": ms, "ts": ahora() as i64}));
             if !verdad(n.get("agente")) {
-                muestra(g, &id, &Muestra { ping: ms, ..Default::default() })?;
+                if let Err(e) = muestra(g, &id, &Muestra { ping: ms, ..Default::default() }) {
+                    fallo.get_or_insert(e);
+                }
             }
+        }
+        if let Some(e) = fallo {
+            return Err(e);
         }
         dormir(30);
     }
@@ -164,6 +194,7 @@ pub fn bucle_ping(g: &Global) -> R {
 
 pub fn bucle_snmp(g: &Global) -> R {
     loop {
+        let mut fallo: Option<String> = None;
         for n in g.datos.nodos() {
             if !verdad(n.get("snmp")) {
                 continue;
@@ -178,8 +209,13 @@ pub fn bucle_snmp(g: &Global) -> R {
             l(&g.snmp).insert(id.clone(), datos.clone());
             if !verdad(datos.get("error")) {
                 let m = Muestra { cpu: datos["cpu"].as_f64(), mem: datos["mem"].as_f64(), ping: ping_ms(g, &id), ..Default::default() };
-                muestra(g, &id, &m)?;
+                if let Err(e) = muestra(g, &id, &m) {
+                    fallo.get_or_insert(e);
+                }
             }
+        }
+        if let Some(e) = fallo {
+            return Err(e);
         }
         dormir(60);
     }
@@ -190,6 +226,7 @@ pub fn bucle_snmp(g: &Global) -> R {
 pub fn bucle_ilo(g: &Global) -> R {
     let agente = crate::red_http::sin_verificar(30);
     loop {
+        let mut fallo: Option<String> = None;
         for n in g.datos.nodos() {
             if !verdad(n.get("ilo")) {
                 continue;
@@ -204,8 +241,13 @@ pub fn bucle_ilo(g: &Global) -> R {
             l(&g.ilo).insert(id.clone(), datos.clone());
             if !verdad(datos.get("error")) {
                 let m = Muestra { ping: ping_ms(g, &id), watts: datos["watts"].as_f64(), temp: datos["entrada"].as_f64(), ..Default::default() };
-                muestra(g, &id, &m)?;
+                if let Err(e) = muestra(g, &id, &m) {
+                    fallo.get_or_insert(e);
+                }
             }
+        }
+        if let Some(e) = fallo {
+            return Err(e);
         }
         dormir(60);
     }
@@ -374,5 +416,14 @@ mod tests {
         // 192.0.2.1 (TEST-NET) no responde a ping; el TCP a un puerto cerrado tampoco: None
         assert_eq!(hacer_ping("192.0.2.1", &[]), None);
         let _ = p;
+    }
+
+    #[test]
+    fn respaldo_tcp_resuelve_nombres() {
+        // revisión Codex: `socket.create_connection` del .py acepta nombres DNS
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let p = l.local_addr().unwrap().port();
+        assert!(tcp_abierto("localhost", p).is_some());
+        assert!(tcp_abierto("127.0.0.1", p).is_some());
     }
 }

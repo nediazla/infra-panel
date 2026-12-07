@@ -6,6 +6,9 @@ use serde_json::{Map, Value, json};
 /// Sin zona horaria se toma como UTC (Scrutiny siempre manda `Z`).
 pub fn iso_a_ts(texto: Option<&str>) -> Option<i64> {
     let t = texto?.trim();
+    if !t.is_ascii() {
+        return None; // los cortes de abajo son por byte
+    }
     let (fecha, hora) = t.split_once(['T', ' '])?;
     let mut fp = fecha.split('-');
     let (y, mo, d): (i64, i64, i64) = (fp.next()?.parse().ok()?, fp.next()?.parse().ok()?, fp.next()?.parse().ok()?);
@@ -155,5 +158,13 @@ mod tests {
         let est = json!({"ts": 1000, "hosts": resumir(&resumen_ejemplo(0, 37, "1970-01-01T00:16:40Z", "otro"))});
         let d = de_nodo(&json!({"id": "dl380", "scrutiny": "otro"}), &est).unwrap();
         assert_eq!(d["discos"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn fecha_con_utf8_en_la_zona_no_aborta() {
+        // revisión Codex: cortar «+0é» por bytes partía la «é» y tumbaba el servidor
+        for t in ["2026-12-07T10:00:00+0é", "2026-12-07T10:00:00+é", "2026-12-07T10:00:00-ñ:00"] {
+            assert_eq!(iso_a_ts(Some(t)), None, "{t}");
+        }
     }
 }

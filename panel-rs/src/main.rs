@@ -57,6 +57,11 @@ fn main() {
         eprintln!("no se pudo preparar {}: {e}", g.datos.dir.display());
         std::process::exit(1);
     }
+    // esquema y migración de la historia antes de que la usen los bucles y las peticiones
+    if let Err(e) = historia::abrir(&g.datos.dir) {
+        eprintln!("historia.sqlite: {e}");
+        std::process::exit(1);
+    }
     bucles::arrancar_todos(&g);
     if args.iter().any(|a| a == "--estado-una-vez") {
         // para comparar sin navegador: una vuelta de los bucles y el estado por stdout

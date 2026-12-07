@@ -42,7 +42,7 @@ pub fn registrar(cl: &[Value], reg: &Value, ahora: i64) -> (Value, Vec<EventoRed
         let nombre = nombre_cliente(c);
         let ip = c.get("ipAddress").cloned().unwrap_or(Value::Null);
         let ip_txt = texto_o(Some(&ip), "");
-        let previo = reg.get(mac).filter(|d| verdad(Some(d))).cloned();
+        let previo = reg.get(mac).filter(|d| d.is_object() && verdad(Some(d))).cloned();
         let mut d = match previo {
             None => {
                 eventos.push(ev(mac, "nuevo", nombre.clone(), ip_txt.clone()));
@@ -146,5 +146,15 @@ mod tests {
             ]
         );
         assert_eq!(r4["aa:00:00:00:00:01"], json!({"nombre": "Movil", "ip": "192.168.1.51", "primera": 100, "online": true, "faltas": 0, "ultima": 340}));
+    }
+
+    #[test]
+    fn entrada_del_registro_que_no_es_objeto_no_aborta() {
+        // revisión Codex: `d["ip"] = …` sobre una cadena hacía panic; se trata como equipo nuevo
+        let reg = json!({"aa:00:00:00:00:01": "roto", "aa:00:00:00:00:02": [1]});
+        let (r, ev) = registrar(&[cli("AA:00:00:00:00:01", "192.168.1.50", "Movil"), cli("AA:00:00:00:00:02", "192.168.1.51", "Tele")], &reg, 100);
+        assert_eq!(r["aa:00:00:00:00:01"]["ip"], json!("192.168.1.50"));
+        assert_eq!(r["aa:00:00:00:00:02"]["nombre"], json!("Tele"));
+        assert_eq!(ev.iter().filter(|e| e.2 == "nuevo").count(), 2);
     }
 }

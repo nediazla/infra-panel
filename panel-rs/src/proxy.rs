@@ -67,6 +67,10 @@ pub fn proxy_seguridad(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::
     if !sesion_valida(&secreto_sesion, p.cabecera("Cookie"), ahora) {
         return responder(s, 401, br#"{"error":"sesion"}"#, "application/json", &[]);
     }
+    let baja = p.ruta.to_ascii_lowercase();
+    if baja.contains('\\') || ["%2e", "%2f", "%5c"].iter().any(|c| baja.contains(c)) || p.ruta.split('/').any(|x| x == ".." || x == ".") {
+        return responder(s, 400, b"ruta no permitida", "text/plain", &[]);
+    }
     let caido = |s: &mut TcpStream| responder(s, 502, "El panel de seguridad no responde".as_bytes(), "text/plain; charset=utf-8", &[]);
     let Some((host, puerto)) = destino(&g.seguridad_url) else { return caido(s) };
     let ruta = if p.query.is_empty() { p.ruta.clone() } else { format!("{}?{}", p.ruta, p.query) };

@@ -259,3 +259,34 @@ fn reporte_login_y_parametros() {
     assert_eq!(con_sesion(&e, "/api/no-existe").codigo, 404);
     assert_eq!(pedir(&e, "POST", "/api/otra", &[], "").codigo, 404);
 }
+
+#[test]
+fn proxy_rechaza_subir_de_carpeta() {
+    // revisión Codex: «/seguridad/../x» se reenviaba con el secreto y el origen podía resolverlo fuera de /seguridad
+    let e = entorno();
+    for r in ["/seguridad/../api/x", "/seguridad/a/%2e%2e/b", "/seguridad/a/%2E%2E/b", "/seguridad/a\\..\\b"] {
+        assert_eq!(con_sesion(&e, r).codigo, 400, "{r}");
+    }
+}
+
+#[test]
+fn linea_de_peticion_enorme_se_corta() {
+    // revisión Codex: la primera línea se leía entera sin límite
+    let e = entorno();
+    let mut s = TcpStream::connect(("127.0.0.1", e.puerto)).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let _ = s.write_all(format!("GET /{} HTTP/1.1\r\nHost: x\r\n\r\n", "a".repeat(100_000)).as_bytes());
+    let mut todo = Vec::new();
+    let _ = s.read_to_end(&mut todo);
+    assert!(todo.is_empty(), "no debe responder: {}", String::from_utf8_lossy(&todo[..todo.len().min(40)]));
+}
+
+#[test]
+fn sin_secreto_el_login_falla_y_nadie_entra() {
+    let e = entorno();
+    std::fs::write(e.g.datos.config.ruta.clone(), json!({"sal": "00", "clave": "x"}).to_string()).unwrap();
+    let exp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64 + 3600;
+    let c = format!("infra_sesion={}", firmar("", exp));
+    assert_eq!(pedir(&e, "GET", "/api/estado", &[("Cookie", &c)], "").codigo, 401);
+    assert_eq!(pedir(&e, "GET", "/seguridad/ok", &[("Cookie", &c)], "").codigo, 401);
+}

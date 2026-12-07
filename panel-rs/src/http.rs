@@ -12,6 +12,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub const CUERPO_MAX: usize = 5_000_000;
+const CABECERAS_MAX: usize = 65_536;
+/// Conexiones atendidas a la vez (23 agentes cada 30 s y unas pocas pestañas; el resto se cierra)
+const CONEXIONES_MAX: usize = 64;
+static ACTIVAS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 pub struct Peticion {
     pub metodo: String,
@@ -19,6 +23,8 @@ pub struct Peticion {
     pub query: String,
     pub cabeceras: Vec<(String, String)>,
     pub cuerpo: Vec<u8>,
+    /// Content-Length por encima de CUERPO_MAX (el cuerpo no se lee)
+    pub grande: bool,
     pub ip: String,
 }
 
@@ -136,21 +142,23 @@ fn tipo_de(nombre: &str) -> &'static str {
 /// Lee la petición. None si la conexión no trae una petición válida.
 fn leer_peticion(s: &TcpStream) -> Option<Peticion> {
     let mut r = BufReader::new(s.try_clone().ok()?);
-    let mut linea = String::new();
-    r.read_line(&mut linea).ok()?;
+    // cada línea se lee con tope: una línea sin fin no llena la memoria
+    let leer_linea = |r: &mut BufReader<TcpStream>, quedan: usize| -> Option<String> {
+        let mut b = Vec::new();
+        r.by_ref().take(quedan as u64 + 1).read_until(b'\n', &mut b).ok()?;
+        (b.len() <= quedan).then(|| String::from_utf8_lossy(&b).into_owned())
+    };
+    let linea = leer_linea(&mut r, CABECERAS_MAX)?;
     let mut partes = linea.split_whitespace();
     let (metodo, objetivo) = (partes.next()?.to_string(), partes.next()?.to_string());
     let mut cabeceras = Vec::new();
     let mut total = linea.len();
     loop {
-        let mut h = String::new();
-        if r.read_line(&mut h).ok()? == 0 {
+        let h = leer_linea(&mut r, CABECERAS_MAX.checked_sub(total)?)?;
+        if h.is_empty() {
             break;
         }
         total += h.len();
-        if total > 65_536 {
-            return None;
-        }
         let h = h.trim_end_matches(['\r', '\n']);
         if h.is_empty() {
             break;
@@ -161,20 +169,19 @@ fn leer_peticion(s: &TcpStream) -> Option<Peticion> {
     }
     let n: usize = cabeceras.iter().find(|(k, _)| k.eq_ignore_ascii_case("Content-Length")).and_then(|(_, v)| v.parse().ok()).unwrap_or(0);
     let mut cuerpo = Vec::new();
-    if n > 0 && n <= CUERPO_MAX {
+    let grande = n > CUERPO_MAX;
+    if n > 0 && !grande {
         cuerpo.resize(n, 0);
         r.read_exact(&mut cuerpo).ok()?;
-    } else if n > CUERPO_MAX {
-        cuerpo = vec![0; CUERPO_MAX + 1]; // marca de «demasiado grande» sin leerlo
     }
     let sin_fragmento = objetivo.split('#').next().unwrap_or("");
     let (ruta, query) = sin_fragmento.split_once('?').unwrap_or((sin_fragmento, ""));
     let ip = s.peer_addr().map(|a| a.ip().to_string()).unwrap_or_default();
-    Some(Peticion { metodo, ruta: ruta.to_string(), query: query.to_string(), cabeceras, cuerpo, ip })
+    Some(Peticion { metodo, ruta: ruta.to_string(), query: query.to_string(), cabeceras, cuerpo, grande, ip })
 }
 
 fn cuerpo_json(p: &Peticion) -> Result<Value, String> {
-    if p.cuerpo.len() > CUERPO_MAX {
+    if p.grande {
         return Err("demasiado grande".into());
     }
     if p.cuerpo.is_empty() {
@@ -258,7 +265,16 @@ fn post(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
             std::thread::sleep(Duration::from_millis(500));
             let c = cuerpo_json(p).unwrap_or(Value::Null);
             let clave = c.get("clave").and_then(Value::as_str).unwrap_or("");
-            if clave_ok(&g.datos.config.get(), clave) {
+            if secreto(g).is_empty() {
+                return json_resp(s, 500, &json!({"error": "config"}));
+            }
+            // scrypt usa 16 MB y ~50 ms: de uno en uno para que no se pueda agotar la memoria con logins en paralelo
+            static LOGIN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            let ok = {
+                let _turno = l(&LOGIN);
+                clave_ok(&g.datos.config.get(), clave)
+            };
+            if ok {
                 let exp = (ahora() + (SESION_H * 3600) as f64) as i64;
                 let cookie = format!("infra_sesion={}; Max-Age={}; Path=/; HttpOnly; SameSite=Strict", firmar(&secreto(g), exp), SESION_H * 3600);
                 return responder(s, 200, json!({"ok": true}).to_string().as_bytes(), "application/json", &[("Set-Cookie", cookie)]);
@@ -343,6 +359,7 @@ fn get(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
 
 fn atender(g: Arc<Global>, mut s: TcpStream) {
     let _ = s.set_read_timeout(Some(Duration::from_secs(60)));
+    let _ = s.set_write_timeout(Some(Duration::from_secs(60)));
     if let Some(p) = leer_peticion(&s) {
         let _ = manejar(&g, &p, &mut s);
     }
@@ -355,8 +372,19 @@ pub fn servir_en(listener: TcpListener, g: Arc<Global>) {
     for c in listener.incoming() {
         match c {
             Ok(s) => {
+                use std::sync::atomic::Ordering::SeqCst;
+                if ACTIVAS.fetch_add(1, SeqCst) >= CONEXIONES_MAX {
+                    ACTIVAS.fetch_sub(1, SeqCst);
+                    continue; // se cierra al soltar `s`
+                }
                 let g = g.clone();
-                let _ = std::thread::Builder::new().stack_size(256 * 1024).spawn(move || atender(g, s));
+                let lanzado = std::thread::Builder::new().stack_size(256 * 1024).spawn(move || {
+                    atender(g, s);
+                    ACTIVAS.fetch_sub(1, SeqCst);
+                });
+                if lanzado.is_err() {
+                    ACTIVAS.fetch_sub(1, SeqCst);
+                }
             }
             Err(e) => eprintln!("accept: {e}"),
         }

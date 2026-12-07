@@ -26,6 +26,9 @@ pub fn firmar(secreto: &str, exp: i64) -> String {
 static COOKIE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"infra_sesion=(\d+)\.([0-9a-f]+)").unwrap());
 
 pub fn sesion_valida(secreto: &str, cookie: Option<&str>, ahora: f64) -> bool {
+    if secreto.is_empty() {
+        return false; // con la clave vacía cualquiera podría firmar
+    }
     let Some(c) = COOKIE.captures(cookie.unwrap_or("")) else { return false };
     let Ok(exp) = c[1].parse::<i64>() else { return false }; // una expiración que desborda nunca la firmó el panel
     (exp as f64) > ahora && iguales(firmar(secreto, exp).as_bytes(), format!("{}.{}", &c[1], &c[2]).as_bytes())
@@ -123,5 +126,13 @@ mod tests {
         let antes = std::fs::read(&datos.config.ruta).unwrap();
         inicializar(&datos).unwrap();
         assert_eq!(std::fs::read(&datos.config.ruta).unwrap(), antes);
+    }
+
+    #[test]
+    fn sin_secreto_no_hay_sesion_valida() {
+        // revisión Codex: con `secreto` ausente se firmaba con la clave vacía, que cualquiera conoce
+        let exp = 2_000_000_000;
+        let c = format!("infra_sesion={}", firmar("", exp));
+        assert!(!sesion_valida("", Some(&c), 1.0));
     }
 }
