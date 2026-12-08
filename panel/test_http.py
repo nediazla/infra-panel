@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Prueba por HTTP del servidor del panel, la misma contra servidor.py y contra el binario Rust.
+"""Prueba por HTTP del servidor del panel (binario Rust panel-rs).
 
-Uso: python3 panel/test_http.py py|rs [BINARIO]
+Uso: python3 panel/test_http.py rs [BINARIO]
 Arranca el servidor elegido en un puerto libre con un DATOS temporal y comprueba el contrato de la API.
 """
 import json, os, socket, subprocess, sys, tempfile, time, urllib.request, urllib.error
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-cual = sys.argv[1] if len(sys.argv) > 1 else "py"
 binario = sys.argv[2] if len(sys.argv) > 2 else str(RAIZ / "panel-rs/target/debug/infra-panel")
 CLAVE = "clave-de-prueba"
 
@@ -26,7 +25,7 @@ json.dump({"nodos": [{"id": "work", "nombre": "work", "tipo": "servidor", "agent
 puerto = puerto_libre()
 env = dict(os.environ, DATOS=datos, PUERTO=str(puerto), CLAVE_INICIAL=CLAVE, WEB=str(RAIZ / "panel/web"),
            SEGURIDAD_URL="http://127.0.0.1:9", SCRUTINY_URL="http://127.0.0.1:9")
-cmd = ["python3", str(RAIZ / "panel/servidor.py")] if cual == "py" else [binario]
+cmd = [binario]
 proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 BASE = f"http://127.0.0.1:{puerto}"
 fallos = []
@@ -107,5 +106,5 @@ try:
 finally:
     proc.terminate()
     proc.wait(5)
-print(f"{cual}: {len(fallos)} fallos")
+print(f"rs: {len(fallos)} fallos")
 sys.exit(1 if fallos else 0)

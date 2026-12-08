@@ -25,4 +25,4 @@ Los agentes con `nvidia-smi` informan GPU, VRAM, temperatura y potencia; el pane
 - **Redes** (vista Red): `datos/redes.json` (ejemplo en `datos-ejemplo/redes.json`).
 - **Exportar diagrama:** `exportar-diagrama/exportar.py --topologia … --redes … --salida out/ [--redactar] [--comprobar]` (ver su README).
 - **Aviso:** `topologia.json` guarda la cadena SNMP en el campo `snmp` de los Cisco: no compartir ni subir ese fichero sin sanear (`datos-ejemplo/` ya va redactado).
-- Pruebas: `cd panel && python3 -m unittest test_servidor && node test_web.cjs && node test_expuesto_web.cjs`; `cd agente && python3 -m unittest test_expuesto && ./test_instalar.sh`; `cd agente-rs && cargo test`; `cd exportar-diagrama && python3 -m unittest test_exportar`.
+- Pruebas: `cd panel && node test_web.cjs && node test_expuesto_web.cjs`; `cd agente && python3 -m unittest test_expuesto && ./test_instalar.sh`; `cd agente-rs && cargo test`; `cd panel-rs && cargo test && python3 ../panel/test_http.py rs target/release/infra-panel`; `cd exportar-diagrama && python3 -m unittest test_exportar`.

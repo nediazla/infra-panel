@@ -8,14 +8,12 @@ host: panel                # alias ssh del destino
 tests:                     # cualquier fallo para el despliegue
   - cd panel && node test_web.cjs
   - cd panel && node test_expuesto_web.cjs
-  - cd panel && python3 -m unittest -q test_servidor
   - cd panel-rs && cargo test -q --release
   - cd panel-rs && cargo build -q --release && cd .. && python3 panel/test_http.py rs panel-rs/target/release/infra-panel
-  - cd panel-rs && python3 tests/comparar_estado.py tests/sintetico/datos tests/sintetico/fijo.json 100000 target/release/infra-panel
 
 copia:                     # copia de producción en el disco externo antes de sustituir nada
   carpeta: /mnt/datos/copias-despliegue/infra-panel
-  comando: ssh {host} 'tar czf - -C /opt/infra-panel/panel web bin servidor.py' > {copia}
+  comando: ssh {host} 'tar czf - -C /opt/infra-panel/panel web bin' > {copia}
 
 despliegue:                # la web y el binario del servidor (panel-rs); el servicio solo se reinicia si cambia el binario y ya lo usa
   - cd panel/web && tar cf - --exclude='*.bak*' . | ssh {host} 'tar xf - -C /opt/infra-panel/panel/web && chown -R panel:panel /opt/infra-panel/panel/web'
