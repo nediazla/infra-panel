@@ -52,6 +52,8 @@ verificacion:
       - {selector: "#kpis .kpi", min: 6, nombre: "6 cifras de Inicio"}
       - {selector: "#vistas a", min: 6, nombre: "menú con iconos"}
       - {selector: "#marca-barra img", min: 1, nombre: "logo en la barra"}
+      - {selector: "#d-cabe .u-fila", min: 3, nombre: "filas de ¿Dónde cabe?"}
+      - {selector: "#d-cabe .cabe.si", min: 3, nombre: "trabajos que caben"}
 
 rollback:                  # restaura la copia de este despliegue y vuelve a comprobar
   comando: cat {copia} | ssh {host} 'tar xzf - -C /opt/infra-panel/panel && chown -R panel:panel /opt/infra-panel/panel/web && systemctl restart infra-panel'
