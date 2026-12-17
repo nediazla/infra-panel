@@ -55,3 +55,13 @@ main { padding:28px 28px 48px; max-width:1680px; }
 .equipo-gpu-graficas { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
 .gpu-etiqueta { display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--suave); margin-bottom:9px; }.gpu-etiqueta b { color:var(--texto); }
 .gpu-pie { color:var(--suave); font-size:11px; margin-top:12px; }
+
+/* ¿Dónde cabe? */
+.d-cabe { grid-column: 1 / -1; }
+.cabe-tabla { overflow-x: auto; }
+.cabe-fila { display: grid; grid-template-columns: minmax(90px, 1.2fr) repeat(3, minmax(70px, .8fr)) repeat(3, minmax(90px, 1fr)); gap: 10px; align-items: center; font-variant-numeric: tabular-nums; min-width: 640px; }
+.cabe-cab { color: var(--tenue); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; padding: 0 8px 4px; }
+.cabe-kaggle { padding: 6px 8px; border-top: 1px dashed var(--borde); margin-top: 4px; color: var(--tenue); }
+.cabe { justify-self: start; padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+.cabe.si { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.cabe.no { color: var(--tenue); background: var(--panel2); }

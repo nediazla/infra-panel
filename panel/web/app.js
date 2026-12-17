@@ -1256,6 +1256,7 @@ function pintarInicio() {
   $("#d-uso").querySelectorAll(".u-fila").forEach((f) => f.addEventListener("click", () => abrir(f.dataset.id, f)));
   animarNumeros($("#d-uso"));
   try { pintarCapacidad(); } catch (e) { console.error("capacidad:", e); }
+  try { pintarDondeCabe(); } catch (e) { console.error("dónde cabe:", e); }
   try { pintarEstadoServicios(); } catch (e) { console.error("servicios:", e); }
   try { pintarWazuh(); } catch (e) { console.error("wazuh:", e); }
 
@@ -1486,6 +1487,33 @@ function pintarCapacidad() {
   ];
   $("#d-capacidad").innerHTML = `<div class="medidores">${m.map(([id, et, p, tx]) => medidor(id, et, p, tx)).join("")}</div>`;
   animarNumeros($("#d-capacidad"));
+}
+
+// «¿Dónde cabe?» (idea de Magnitude: perfilar el equipo antes de lanzar). Libre = total − usado de lo que
+// reporta el agente; en los hipervisores el disco es local-lvm (donde van VMs y LXC). Kaggle es fijo.
+const GB = 1024 ** 3;
+const TRABAJOS = [   // [nombre, RAM GB, disco GB, VRAM GB]
+  ["LXC nuevo", 1, 8, 0],
+  ["VM de clase", 4, 32, 0],
+  ["Render Wan/SeedVR2", 16, 20, 10],
+];
+function pintarDondeCabe() {
+  const filas = ESTADO.nodos.filter((n) => n.online && n.reporte && (n.tipo === "hipervisor" || n.reporte.proxmox || n.tipo === "pc"))
+    .map((n) => {
+      const r = n.reporte, lvm = (r.proxmox?.almacenamiento || []).find((a) => a.nombre === "local-lvm");
+      const d = lvm || r.discos.find((x) => x.punto === "/") || r.discos[0];
+      const g = (r.gpus || [])[0];
+      return { n, ram: (r.memoria.total - r.memoria.usada) / GB, disco: d ? (d.total - (d.usado ?? 0)) / GB : null,
+        vram: g ? (g.vram_total - g.vram_usada) / 1024 : null };
+    });
+  const fmt = (v) => (v == null ? "—" : v >= 100 ? `${v.toFixed(0)} GB` : `${v.toFixed(1)} GB`);
+  const cabe = (f, [, ram, disco, vram]) => f.ram >= ram && (f.disco ?? 0) >= disco && (!vram || (f.vram ?? 0) >= vram);
+  const sello = (ok, t) => `<span class="cabe ${ok ? "si" : "no"}" title="${esc(t)}">${ok ? "Cabe" : "No"}</span>`;
+  const cab = `<div class="cabe-fila cabe-cab"><span>Equipo</span><span>RAM libre</span><span>Disco libre</span><span>VRAM libre</span>${TRABAJOS.map(([t, r, d, v]) => `<span title="${r} GB RAM · ${d} GB disco${v ? ` · ${v} GB VRAM` : ""}">${t}</span>`).join("")}</div>`;
+  const cuerpo = filas.map((f) => `<div class="cabe-fila u-fila" data-id="${esc(f.n.id)}"><span class="u-nombre">${esc(f.n.nombre)}</span><span>${fmt(f.ram)}</span><span>${fmt(f.disco)}</span><span>${fmt(f.vram)}</span>${TRABAJOS.map((t) => sello(cabe(f, t), t[0])).join("")}</div>`).join("");
+  const kaggle = `<div class="cabe-fila cabe-kaggle"><span class="u-nombre">Kaggle</span><span>29 GB</span><span>—</span><span>2×16 GB</span><span>—</span><span>—</span>${sello(true, "2×T4, cuota semanal; para dar descanso a work")}</div>`;
+  $("#d-cabe").innerHTML = `<div class="cabe-tabla">${cab}${cuerpo}${kaggle}</div>`;
+  $("#d-cabe").querySelectorAll(".u-fila").forEach((x) => x.addEventListener("click", () => abrir(x.dataset.id, x)));
 }
 
 function pintarEstadoServicios() {
