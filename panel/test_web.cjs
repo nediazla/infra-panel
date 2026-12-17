@@ -143,3 +143,26 @@ assert.doesNotMatch(tarjetaGPU, /<RTX>|NaN|undefined/);
 assert.match(vm.runInContext('gpuEquipo(ESTADO.nodos[1])', contexto), /Aún no hay historial/);
 assert.equal(vm.runInContext('gpuEquipo({})', contexto), '');
 console.log('OK: GPU portada y equipos, gráficas GPU/VRAM, ceros, escape y datos antiguos');
+
+cargar('function diagnostico(', 'function pintarEstadoServicios(');
+const T = 10000;
+contexto.ESTADO = { ts: T, wazuh: { recibido: T - 100 }, nodos: [
+  { id: 'web', nombre: 'web', agente: true, ping: { ok: true }, reporte: { recibido: T - 10 } },
+  { id: 'roto', nombre: '<roto>', agente: true, ping: { ok: true }, reporte: { recibido: T - 600 } },
+  { id: 'imac', nombre: 'imac', agente: true, ping: { ok: false }, reporte: { recibido: 1 } },
+  { id: 'sw', nombre: 'Sw', ping: { ok: true }, snmp: { ts: T - 20 } },
+  { id: 'r1', nombre: 'R1', ping: { ok: false }, snmp: { ts: T, error: 'sin respuesta SNMP' } },
+  { id: 'dl', nombre: 'DL380', ping: { ok: true }, ilo_datos: { ts: T - 999 } },
+] };
+const diag = vm.runInContext(`diagnostico(ESTADO, ${T})`, contexto);
+const de = (t) => Array.from(diag.filter((f) => f[1] === t), (f) => f[0]);
+assert.deepEqual(de('Agentes'), ['critico', 'apagado']);
+assert.deepEqual(de('SNMP'), ['ok', 'apagado']);
+assert.deepEqual(de('iLO'), ['aviso']);
+assert.deepEqual(de('Wazuh'), ['ok']);
+contexto.Date = { now: () => T * 1000 };
+vm.runInContext('pintarDiagnostico()', contexto);
+assert.match(elementos['#d-diag'].innerHTML, /2 fuentes con fallo/);
+assert.match(elementos['#d-diag'].innerHTML, /&lt;roto&gt;.*10 min/);
+assert.doesNotMatch(elementos['#d-diag'].innerHTML, /<roto>|NaN|undefined/);
+console.log('OK: diagnóstico de fuentes (agente roto vs apagado, SNMP, iLO viejo, Wazuh, escape)');

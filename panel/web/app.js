@@ -1257,6 +1257,7 @@ function pintarInicio() {
   animarNumeros($("#d-uso"));
   try { pintarCapacidad(); } catch (e) { console.error("capacidad:", e); }
   try { pintarDondeCabe(); } catch (e) { console.error("dónde cabe:", e); }
+  try { pintarDiagnostico(); } catch (e) { console.error("diagnóstico:", e); }
   try { pintarEstadoServicios(); } catch (e) { console.error("servicios:", e); }
   try { pintarWazuh(); } catch (e) { console.error("wazuh:", e); }
 
@@ -1514,6 +1515,49 @@ function pintarDondeCabe() {
   const kaggle = `<div class="cabe-fila cabe-kaggle"><span class="u-nombre">Kaggle</span><span>29 GB</span><span>—</span><span>2×16 GB</span><span>—</span><span>—</span>${sello(true, "2×T4, cuota semanal; para dar descanso a work")}</div>`;
   $("#d-cabe").innerHTML = `<div class="cabe-tabla">${cab}${cuerpo}${kaggle}</div>`;
   $("#d-cabe").querySelectorAll(".u-fila").forEach((x) => x.addEventListener("click", () => abrir(x.dataset.id, x)));
+}
+
+// Diagnóstico (idea de `claw doctor`): ¿le llegan al panel datos frescos de cada fuente? Un equipo que no
+// responde al ping está apagado (gris), no roto; lo roto es la fuente que calla con el equipo encendido.
+function diagnostico(e, ahora) {
+  const fil = [], edad = (ts) => ahora - (ts || 0);
+  const min = (s) => (s < 120 ? `${Math.round(s)} s` : s < 7200 ? `${Math.round(s / 60)} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} días`);
+  const vivo = (n) => !!n.ping?.ok;
+  const desfase = edad(e.ts);
+  fil.push(Math.abs(desfase) > 60
+    ? ["aviso", "Reloj", `El navegador y el panel difieren ${min(Math.abs(desfase))}: los «hace X» no son fiables`, "ssh panel timedatectl"]
+    : ["ok", "Reloj", "Navegador y panel en hora", ""]);
+  const conPing = e.nodos.filter((n) => n.ping);
+  fil.push(conPing.length ? ["ok", "Ping", `${conPing.length} equipos con ping reciente`, ""]
+    : ["critico", "Ping", "Ningún equipo tiene ping en los últimos 2 min: el bucle de ping está parado", "ssh panel systemctl restart infra-panel"]);
+  const ag = e.nodos.filter((n) => n.agente === true), viejo = (n) => !n.reporte?.recibido || edad(n.reporte.recibido) > 95;
+  const caidos = ag.filter((n) => viejo(n) && vivo(n)), apagados = ag.filter((n) => viejo(n) && !vivo(n));
+  fil.push(caidos.length
+    ? ["critico", "Agentes", `Sin datos con el equipo encendido: ${caidos.map((n) => `${n.nombre} (${n.reporte?.recibido ? min(edad(n.reporte.recibido)) : "nunca"})`).join(", ")}`, `ssh ${caidos[0].id} systemctl restart infra-agente`]
+    : ["ok", "Agentes", `${ag.length - apagados.length} de ${ag.length} al día`, ""]);
+  if (apagados.length) fil.push(["apagado", "Agentes", `Apagados: ${apagados.map((n) => `${n.nombre} (${n.reporte?.recibido ? min(edad(n.reporte.recibido)) : "nunca"})`).join(", ")}`, ""]);
+  // fuentes que lee el propio panel: [título, campo, segundos antes de darla por parada, arreglo]
+  for (const [tit, campo, max, arreglo] of [["SNMP", "snmp", 180, "revisar la ACL PANEL-SNMP y la comunidad"], ["iLO", "ilo_datos", 180, "ilo.json en /opt/infra-panel/datos"], ["SMART", "smart", 900, "Scrutiny en el DL380"]]) {
+    for (const n of e.nodos.filter((x) => x[campo])) {
+      const d = n[campo];
+      if (d.error && !vivo(n)) fil.push(["apagado", tit, `${n.nombre}: equipo apagado`, ""]);
+      else if (d.error) fil.push(["critico", tit, `${n.nombre}: ${d.error}`, arreglo]);
+      else if (edad(d.ts) > max) fil.push(["aviso", tit, `${n.nombre}: última lectura hace ${min(edad(d.ts))}`, "ssh panel journalctl -u infra-panel -n 50"]);
+      else fil.push(["ok", tit, `${n.nombre}: lectura hace ${min(edad(d.ts))}`, ""]);
+    }
+  }
+  const w = e.wazuh?.recibido ? edad(e.wazuh.recibido) : null;
+  fil.push(w == null ? ["aviso", "Wazuh", "Nunca ha llegado el resumen de alertas", "token «wazuh» en agentes.json"]
+    : w > 3600 ? ["critico", "Wazuh", `Resumen de alertas parado: último hace ${min(w)}`, "ssh wazuh: revisar el envío a /api/wazuh"]
+    : w > 900 ? ["aviso", "Wazuh", `Resumen de alertas con retraso: hace ${min(w)}`, "ssh wazuh: revisar el envío a /api/wazuh"]
+    : ["ok", "Wazuh", `Resumen de alertas hace ${min(w)}`, ""]);
+  return fil;
+}
+function pintarDiagnostico() {
+  const fil = diagnostico(ESTADO, Date.now() / 1000), malos = fil.filter(([s]) => s === "critico" || s === "aviso");
+  const peor = malos.some(([s]) => s === "critico") ? "critico" : malos.length ? "aviso" : "ok";
+  $("#d-diag").innerHTML = `<div class="sp-global ${peor}"><span class="lampara ${peor}"></span>${malos.length ? `${malos.length} ${malos.length === 1 ? "fuente con fallo" : "fuentes con fallo"}` : "Todas las fuentes al día"}</div>
+    <div class="diag-lista">${fil.map(([s, t, d, a]) => `<div class="diag-fila"><span class="lampara ${s}"></span><b>${esc(t)}</b><span>${esc(d)}</span>${a ? `<code title="Cómo arreglarlo">${esc(a)}</code>` : "<span></span>"}</div>`).join("")}</div>`;
 }
 
 function pintarEstadoServicios() {
