@@ -19,3 +19,4 @@ panel/__pycache__/
 .impeccable/config.local.json
 .impeccable/hook.cache.json
 agente-rs/target/
+mcp-rs/target/
