@@ -7,12 +7,14 @@ import argparse, json, re, subprocess, sys, time
 # Lo que sabemos de cada servicio; si Caddy sirve un dominio que no está aquí, sale «sin catalogar» y riesgo «revisar».
 CATALOGO = {
     "nass.nd2tech.com": dict(servicio="File Browser + carpeta estática de Instagram", auth="Login de File Browser", riesgo="medio",
-        notas="File Browser v2.63.23 está archivado (sin parches). El destino es work, que se suspende fuera de horario."),
-    "gym.nd2tech.com": dict(servicio="openGym (seguimiento de entrenos)", auth="Solo por invitación (INVITE_ONLY)", riesgo="bajo", notas=""),
+        notas="File Browser v2.63.23 está archivado (sin parches). El destino es work, que se suspende fuera de horario. Protección: fail2ban caddy-scanner (2 sondas/1 h → 1 día) + Wazuh 100432-436. Login: jail filebrowser."),
+    "gym.nd2tech.com": dict(servicio="openGym (seguimiento de entrenos)", auth="Solo por invitación (INVITE_ONLY)", riesgo="bajo", notas="Protección: fail2ban caddy-scanner (2 sondas/1 h → 1 día) + Wazuh 100432-436."),
     "vault.nd2tech.com": dict(servicio="Vaultwarden (contraseñas)", auth="Cuenta propia; registro cerrado; /admin bloqueado desde Internet", riesgo="medio",
-        notas="Dato crítico: mantener 2FA activo y el contenedor al día."),
+        notas="Dato crítico: mantener 2FA activo y el contenedor al día. Protección: fail2ban caddy-scanner (2 sondas/1 h → 1 día) + Wazuh 100432-436. Login sin jail propio (límite de Vaultwarden)."),
     "labs.nd2tech.com": dict(servicio="nd2tech Labs (labs de red, CT 131 labs)", auth="Registro abierto, pero cada alumno queda pendiente hasta que Nelson lo autoriza; /admin solo administradores",
-        riesgo="medio", notas="App propia Node/Fastify; registro público expuesto a spam y fuerza bruta."),
+        riesgo="medio", notas="App propia Node/Fastify; registro público expuesto a spam y fuerza bruta. Protección: fail2ban caddy-scanner (2 sondas/1 h → 1 día) + Wazuh 100432-436. Login con límite propio (429)."),
+    "immich.nd2tech.com": dict(servicio="Immich (fotos)", auth="Cuenta propia de Immich", riesgo="medio",
+        notas="Público desde 2026-12-15. Protección: fail2ban caddy-scanner (2 sondas/1 h → 1 día) + Wazuh 100432-436. Login: jail immich (5 fallos/10 min → 1 h)."),
 }
 PUERTOS = {
     ("tcp", 443): ("HTTPS (Caddy)", "bajo", "Termina TLS y reenvía a los dominios de arriba."),
