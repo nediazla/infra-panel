@@ -74,7 +74,7 @@ Mejorar **nuestro** infra-panel para poder venderlo como servicio: «nd2tech te 
 2. Fusionar `servicio` en `main` y desplegar con safe-deploy.
 3. **Activarlo en nuestro panel** (:8095):
    - usuarios: admin Nelson; lector, si lo quiere;
-   - correo: SMTP por decidir con Nelson;
+   - correo: buzón IONOS nediazla@nd2tech.com (smtp.ionos.es:587, STARTTLS; clave en ~/.config/tienda-smtp.env, copiada por stdin);
    - informe mensual;
    - Ajustes.
 
