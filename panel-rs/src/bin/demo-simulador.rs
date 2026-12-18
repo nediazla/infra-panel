@@ -61,12 +61,13 @@ fn informe(id: &str, e: &Value, t: f64, inicio: f64, az: &mut Azar) -> Value {
         json!({"unidad": u, "descripcion": u, "activo": if caido { "failed" } else { "active" }, "estado": if caido { "failed" } else { "running" }})
     }).collect();
     let docker: Option<Vec<Value>> = e.get("docker").and_then(Value::as_array).map(|l| l.iter().map(|c| json!({
-        "nombre": c["nombre"], "imagen": c["imagen"], "estado": "running", "detalle": format!("Up {} hours", (horas as u64).max(1) + 72),
+        "nombre": c["nombre"], "imagen": c["imagen"], "estado": c["estado"].as_str().unwrap_or("running"),
+        "detalle": c["detalle"].as_str().map(String::from).unwrap_or_else(|| format!("Up {} hours", (horas as u64).max(1) + 72)),
         "proyecto": c["nombre"], "puertos": c["puertos"]})).collect());
     let proxmox = e.get("proxmox").map(|p| {
         let vms: Vec<Value> = p["vms"].as_array().into_iter().flatten().map(|v| {
             let mt = f(v, "ram_gb", 4.0) * GB;
-            json!({"vmid": v["vmid"], "nombre": v["nombre"], "tipo": v["tipo"], "estado": "running", "arranque": true, "macs": v["macs"],
+            json!({"vmid": v["vmid"], "nombre": v["nombre"], "tipo": v["tipo"], "estado": v["estado"].as_str().unwrap_or("running"), "arranque": true, "macs": v["macs"],
                    "vcpus": v["vcpus"], "cpu": (f(v, "cpu", 4.0) * (0.4 + carga) + az.ruido(1.5)).max(0.1),
                    "mem_total": mt as u64, "mem": (mt * (f(v, "ram_pct", 50.0) + az.ruido(3.0)) / 100.0) as u64,
                    "disco_total": (f(v, "disco_gb", 64.0) * GB) as u64, "uptime": (t - inicio + 86400.0 * 23.0) as u64})
@@ -82,11 +83,11 @@ fn informe(id: &str, e: &Value, t: f64, inicio: f64, az: &mut Azar) -> Value {
         "virtual": e["virtual"].as_str().unwrap_or("none"), "agente": "2.0-rs", "ts": t,
         "uptime": (t - inicio + f(e, "uptime_dias", 30.0) * 86400.0) as u64,
         "cpu": (cpu * 10.0).round() / 10.0, "iowait": (az.sig() * 1.5 * carga * 10.0).round() / 10.0,
-        "carga": [cpu / 25.0, cpu / 30.0, cpu / 35.0],
+        "carga": [(cpu / 25.0 * 100.0).round() / 100.0, (cpu / 30.0 * 100.0).round() / 100.0, (cpu / 35.0 * 100.0).round() / 100.0],
         "memoria": {"total": ram_total as u64, "usada": ram as u64, "swap_total": (2.0 * GB) as u64, "swap_usada": 0},
         "discos": discos, "red": red, "servicios": servicios, "docker": docker, "proxmox": proxmox,
-        "temperaturas": if e["virtual"].as_str().unwrap_or("none") == "none" { json!([{"sensor": "coretemp", "c": (38.0 + 14.0 * carga + az.ruido(2.0)).round()}]) } else { Value::Null },
-        "ips": e["ips"], "vecinos": [],
+        "temperaturas": if e["virtual"].as_str().unwrap_or("none") == "none" { json!([{"sensor": "coretemp", "c": (f(e, "temp", 38.0) + 14.0 * carga + az.ruido(2.0)).round()}]) } else { json!([]) },
+        "ips": e["ip"].as_str().map(|ip| json!([{"ip": ip, "iface": "eth0"}])).unwrap_or(json!([])), "vecinos": [],
         "actualizaciones": {"pendientes": f(a, "pendientes", 0.0) as u64, "seguridad": f(a, "seguridad", 0.0) as u64,
                             "reinicio": a["reinicio"] == true, "revisado": t as u64, "paquetes": a["paquetes"].as_array().cloned().unwrap_or_default()}
     })
