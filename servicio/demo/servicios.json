@@ -1,0 +1,54 @@
+{
+  "grupos": [
+    {
+      "nombre": "Servicios de la empresa",
+      "servicios": [
+        {
+          "id": "nextcloud",
+          "nombre": "Nextcloud",
+          "icono": "nube",
+          "host": "intranet",
+          "url": "https://nube.ejemplo.local",
+          "comprobar": "http://127.0.0.1:8096/",
+          "desc": "Archivos y calendario del equipo"
+        },
+        {
+          "id": "wiki",
+          "nombre": "Wiki interna",
+          "icono": "libro",
+          "host": "intranet",
+          "url": "https://wiki.ejemplo.local",
+          "comprobar": "http://127.0.0.1:8096/",
+          "desc": "Procedimientos de la oficina"
+        },
+        {
+          "id": "erp-web",
+          "nombre": "ERP",
+          "icono": "grafica",
+          "host": "erp",
+          "url": "https://erp.ejemplo.local",
+          "comprobar": "http://127.0.0.1:8096/",
+          "desc": "Facturación y contabilidad"
+        },
+        {
+          "id": "pve",
+          "nombre": "Proxmox",
+          "icono": "servidor",
+          "host": "pve01",
+          "url": "https://192.168.10.10:8006",
+          "comprobar": "http://127.0.0.1:8096/",
+          "desc": "Virtualización"
+        },
+        {
+          "id": "pbs",
+          "nombre": "Copias (PBS)",
+          "icono": "disco",
+          "host": "copias",
+          "url": "https://192.168.10.15:8007",
+          "comprobar": "http://127.0.0.1:8096/",
+          "desc": "Copias diarias de las VMs"
+        }
+      ]
+    }
+  ]
+}

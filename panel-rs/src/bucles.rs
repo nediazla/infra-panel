@@ -172,7 +172,9 @@ pub fn bucle_ping(g: &Global) -> R {
             .collect();
         let res = en_paralelo(&nodos, 16, |n| {
             let tcp: Vec<u16> = n.get("tcp").and_then(Value::as_array).into_iter().flatten().filter_map(|p| p.as_u64().and_then(|p| u16::try_from(p).ok())).collect();
-            hacer_ping(s(n, "ip"), &tcp)
+            // `ping_ip`: IP de gestión distinta de la que se muestra (también la usa la demo)
+            let destino = n.get("ping_ip").and_then(Value::as_str).filter(|x| !x.is_empty()).unwrap_or(s(n, "ip"));
+            hacer_ping(destino, &tcp)
         });
         for (n, ms) in nodos.iter().zip(res) {
             let id = s(n, "id").to_string();

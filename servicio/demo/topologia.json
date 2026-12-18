@@ -1,67 +1,180 @@
 {
   "nodos": [
     {
-      "id": "router",
-      "nombre": "Router",
+      "id": "internet",
+      "nombre": "Internet",
+      "tipo": "internet"
+    },
+    {
+      "id": "firewall",
+      "nombre": "Firewall",
       "tipo": "router",
-      "ip": "192.0.2.1",
-      "ping": false
+      "ip": "192.168.10.1",
+      "ping_ip": "127.0.0.1",
+      "padre": "internet",
+      "enlace": "Fibra 1 Gbps",
+      "modelo": "Firewall perimetral",
+      "so": "Firewall UTM"
     },
     {
-      "id": "switch",
-      "nombre": "Switch",
+      "id": "sw-nucleo",
+      "nombre": "Switch núcleo",
       "tipo": "switch",
-      "padre": "router",
-      "ip": "192.0.2.2",
-      "ping": false
+      "ip": "192.168.10.2",
+      "ping_ip": "127.0.0.1",
+      "padre": "firewall",
+      "modelo": "Switch gestionable 24p 10G"
     },
     {
-      "id": "servidor",
-      "nombre": "Servidor",
+      "id": "sw-oficina",
+      "nombre": "Switch oficina",
+      "tipo": "switch",
+      "ip": "192.168.10.3",
+      "ping_ip": "127.0.0.1",
+      "padre": "sw-nucleo",
+      "enlace": "Uplink 10G",
+      "modelo": "Switch PoE 48p"
+    },
+    {
+      "id": "wifi",
+      "nombre": "Wi-Fi oficina",
+      "tipo": "extensor",
+      "ip": "192.168.10.4",
+      "ping_ip": "127.0.0.1",
+      "padre": "sw-oficina",
+      "enlace": "PoE",
+      "modelo": "Punto de acceso Wi-Fi 6"
+    },
+    {
+      "id": "pve01",
+      "nombre": "pve01",
+      "tipo": "hipervisor",
+      "ip": "192.168.10.10",
+      "padre": "sw-nucleo",
+      "agente": true,
+      "so": "Proxmox VE 9.1",
+      "modelo": "Servidor rack 2U · 2× Xeon · 128 GB",
+      "enlace": "2× 10G LACP"
+    },
+    {
+      "id": "dc01",
+      "nombre": "dc01",
+      "tipo": "vm",
+      "ip": "192.168.10.11",
+      "padre": "pve01",
+      "sin_agente": true,
+      "mac": "bc:24:11:10:00:11",
+      "so": "Windows Server 2025 · Active Directory y DNS",
+      "ping_ip": "127.0.0.1"
+    },
+    {
+      "id": "erp",
+      "nombre": "erp",
+      "tipo": "vm",
+      "ip": "192.168.10.12",
+      "padre": "pve01",
+      "agente": true,
+      "so": "Ubuntu 24.04 · ERP y contabilidad (PostgreSQL)"
+    },
+    {
+      "id": "archivos",
+      "nombre": "archivos",
+      "tipo": "lxc",
+      "ip": "192.168.10.13",
+      "padre": "pve01",
+      "agente": true,
+      "so": "Debian 13 · Samba (carpetas compartidas)"
+    },
+    {
+      "id": "intranet",
+      "nombre": "intranet",
+      "tipo": "lxc",
+      "ip": "192.168.10.14",
+      "padre": "pve01",
+      "agente": true,
+      "so": "Debian 13 · Docker: Nextcloud, wiki, OnlyOffice"
+    },
+    {
+      "id": "copias",
+      "nombre": "copias",
+      "tipo": "lxc",
+      "ip": "192.168.10.15",
+      "padre": "pve01",
+      "agente": true,
+      "so": "Proxmox Backup Server"
+    },
+    {
+      "id": "nas",
+      "nombre": "NAS",
       "tipo": "servidor",
-      "padre": "switch",
-      "ip": "192.0.2.3",
-      "ping": false
+      "ip": "192.168.10.20",
+      "padre": "sw-nucleo",
+      "agente": true,
+      "so": "NAS 4 bahías · copia externa",
+      "modelo": "NAS 4× 8 TB RAID 5"
     },
     {
-      "id": "pc1",
-      "nombre": "PC 1",
-      "tipo": "pc",
-      "padre": "switch",
-      "ip": "192.0.2.4",
-      "ping": false
+      "id": "impresora",
+      "nombre": "Impresora",
+      "tipo": "iot",
+      "ip": "192.168.10.30",
+      "ping_ip": "127.0.0.1",
+      "padre": "sw-oficina",
+      "modelo": "Multifunción láser color"
     },
     {
-      "id": "pc2",
-      "nombre": "PC 2",
+      "id": "recepcion",
+      "nombre": "Recepción",
       "tipo": "pc",
-      "padre": "switch",
-      "ip": "192.0.2.5",
-      "ping": false
+      "ip": "192.168.10.101",
+      "padre": "sw-oficina",
+      "agente": true,
+      "so": "Ubuntu 24.04 Desktop"
     },
     {
-      "id": "pc3",
-      "nombre": "PC 3",
+      "id": "contabilidad1",
+      "nombre": "Contabilidad 1",
       "tipo": "pc",
-      "padre": "switch",
-      "ip": "192.0.2.6",
-      "ping": false
+      "ip": "192.168.10.102",
+      "padre": "sw-oficina",
+      "agente": true,
+      "so": "Ubuntu 24.04 Desktop"
     },
     {
-      "id": "pc4",
-      "nombre": "PC 4",
+      "id": "contabilidad2",
+      "nombre": "Contabilidad 2",
       "tipo": "pc",
-      "padre": "switch",
-      "ip": "192.0.2.7",
-      "ping": false
+      "ip": "192.168.10.103",
+      "padre": "sw-oficina",
+      "agente": true,
+      "so": "Ubuntu 24.04 Desktop"
     },
     {
-      "id": "pc5",
-      "nombre": "PC 5",
+      "id": "direccion",
+      "nombre": "Dirección",
       "tipo": "pc",
-      "padre": "switch",
-      "ip": "192.0.2.8",
-      "ping": false
+      "ip": "192.168.10.104",
+      "padre": "sw-oficina",
+      "agente": true,
+      "so": "Ubuntu 24.04 Desktop"
+    },
+    {
+      "id": "portatil-comercial",
+      "nombre": "Portátil comercial",
+      "tipo": "pc",
+      "ip": "192.168.10.120",
+      "ping_ip": "192.0.2.250",
+      "padre": "wifi",
+      "apagable": true,
+      "so": "Portátil (fuera de la oficina)"
+    },
+    {
+      "id": "movil-gerente",
+      "nombre": "Móvil gerencia",
+      "tipo": "movil",
+      "ip": "192.168.10.121",
+      "ping_ip": "127.0.0.1",
+      "padre": "wifi"
     }
   ],
   "enlaces": []

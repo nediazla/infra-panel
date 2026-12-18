@@ -1,0 +1,476 @@
+{
+  "equipos": {
+    "pve01": {
+      "so": "Debian GNU/Linux 13 (trixie)",
+      "kernel": "6.17.2-1-pve",
+      "cpu_modelo": "Intel Xeon Silver 4314",
+      "nucleos": 32,
+      "virtual": "none",
+      "cpu": 9,
+      "ram_gb": 128,
+      "ram_pct": 52,
+      "uptime_dias": 41,
+      "discos": [
+        {
+          "punto": "/",
+          "gb": 100,
+          "uso": 21,
+          "dev": "/dev/mapper/pve-root"
+        }
+      ],
+      "red": [
+        {
+          "nombre": "bond0",
+          "mac": "02:10:00:00:00:10",
+          "kbs": 400,
+          "vel": 10000
+        }
+      ],
+      "servicios": [
+        "pveproxy",
+        "pvedaemon",
+        "pve-cluster",
+        "corosync",
+        "ssh",
+        "chrony"
+      ],
+      "actualizaciones": {
+        "pendientes": 0
+      },
+      "proxmox": {
+        "vms": [
+          {
+            "vmid": 101,
+            "nombre": "dc01",
+            "tipo": "qemu",
+            "macs": [
+              "bc:24:11:10:00:11"
+            ],
+            "vcpus": 4,
+            "ram_gb": 8,
+            "ram_pct": 61,
+            "cpu": 6,
+            "disco_gb": 120
+          },
+          {
+            "vmid": 102,
+            "nombre": "erp",
+            "tipo": "qemu",
+            "macs": [
+              "bc:24:11:10:00:12"
+            ],
+            "vcpus": 8,
+            "ram_gb": 32,
+            "ram_pct": 68,
+            "cpu": 18,
+            "disco_gb": 300
+          },
+          {
+            "vmid": 201,
+            "nombre": "archivos",
+            "tipo": "lxc",
+            "macs": [
+              "bc:24:11:10:00:13"
+            ],
+            "vcpus": 2,
+            "ram_gb": 4,
+            "ram_pct": 35,
+            "cpu": 3,
+            "disco_gb": 2000
+          },
+          {
+            "vmid": 202,
+            "nombre": "intranet",
+            "tipo": "lxc",
+            "macs": [
+              "bc:24:11:10:00:14"
+            ],
+            "vcpus": 4,
+            "ram_gb": 8,
+            "ram_pct": 55,
+            "cpu": 7,
+            "disco_gb": 500
+          },
+          {
+            "vmid": 203,
+            "nombre": "copias",
+            "tipo": "lxc",
+            "macs": [
+              "bc:24:11:10:00:15"
+            ],
+            "vcpus": 2,
+            "ram_gb": 4,
+            "ram_pct": 40,
+            "cpu": 2,
+            "disco_gb": 64
+          }
+        ],
+        "almacenamiento": [
+          {
+            "nombre": "local-zfs",
+            "tipo": "zfspool",
+            "gb": 3600,
+            "uso": 58
+          },
+          {
+            "nombre": "local",
+            "tipo": "dir",
+            "gb": 100,
+            "uso": 21
+          }
+        ]
+      }
+    },
+    "erp": {
+      "so": "Ubuntu 24.04.3 LTS",
+      "kernel": "6.8.0-90-generic",
+      "cpu_modelo": "Intel Core i5-13500",
+      "nucleos": 8,
+      "virtual": "kvm",
+      "cpu": 18,
+      "ram_gb": 32,
+      "ram_pct": 68,
+      "uptime_dias": 12,
+      "discos": [
+        {
+          "punto": "/",
+          "gb": 300,
+          "uso": 63,
+          "crece_h": 0.01
+        }
+      ],
+      "red": [
+        {
+          "nombre": "eth0",
+          "mac": "bc:24:11:10:00:12",
+          "kbs": 150,
+          "vel": 1000
+        }
+      ],
+      "servicios": [
+        "postgresql",
+        "nginx",
+        "erp-app",
+        "ssh"
+      ],
+      "actualizaciones": {
+        "pendientes": 7,
+        "seguridad": 2
+      }
+    },
+    "archivos": {
+      "so": "Debian GNU/Linux 13 (trixie)",
+      "kernel": "6.17.2-1-pve",
+      "nucleos": 2,
+      "virtual": "lxc",
+      "cpu": 3,
+      "ram_gb": 4,
+      "ram_pct": 35,
+      "uptime_dias": 41,
+      "discos": [
+        {
+          "punto": "/",
+          "gb": 16,
+          "uso": 34
+        },
+        {
+          "punto": "/srv/compartido",
+          "gb": 2000,
+          "uso": 71,
+          "crece_h": 0.02,
+          "dev": "/dev/zvol/datos"
+        }
+      ],
+      "red": [
+        {
+          "nombre": "eth0",
+          "mac": "bc:24:11:10:00:13",
+          "kbs": 250,
+          "vel": 1000
+        }
+      ],
+      "servicios": [
+        "smbd",
+        "nmbd",
+        "ssh"
+      ],
+      "actualizaciones": {
+        "pendientes": 0
+      }
+    },
+    "intranet": {
+      "so": "Debian GNU/Linux 13 (trixie)",
+      "kernel": "6.17.2-1-pve",
+      "nucleos": 4,
+      "virtual": "lxc",
+      "cpu": 7,
+      "ram_gb": 8,
+      "ram_pct": 55,
+      "uptime_dias": 41,
+      "discos": [
+        {
+          "punto": "/",
+          "gb": 500,
+          "uso": 44
+        }
+      ],
+      "red": [
+        {
+          "nombre": "eth0",
+          "mac": "bc:24:11:10:00:14",
+          "kbs": 120,
+          "vel": 1000
+        }
+      ],
+      "servicios": [
+        "docker",
+        "containerd",
+        "ssh"
+      ],
+      "actualizaciones": {
+        "pendientes": 3
+      },
+      "docker": [
+        {
+          "nombre": "nextcloud",
+          "imagen": "nextcloud:31-apache",
+          "puertos": [
+            "443"
+          ]
+        },
+        {
+          "nombre": "wiki",
+          "imagen": "requarks/wiki:2",
+          "puertos": [
+            "3000"
+          ]
+        },
+        {
+          "nombre": "onlyoffice",
+          "imagen": "onlyoffice/documentserver:9",
+          "puertos": [
+            "8080"
+          ]
+        },
+        {
+          "nombre": "postgres",
+          "imagen": "postgres:17",
+          "puertos": []
+        }
+      ]
+    },
+    "copias": {
+      "so": "Proxmox Backup Server 4.0",
+      "kernel": "6.17.2-1-pve",
+      "nucleos": 2,
+      "virtual": "lxc",
+      "cpu": 2,
+      "ram_gb": 4,
+      "ram_pct": 40,
+      "uptime_dias": 41,
+      "discos": [
+        {
+          "punto": "/",
+          "gb": 64,
+          "uso": 18
+        }
+      ],
+      "red": [
+        {
+          "nombre": "eth0",
+          "mac": "bc:24:11:10:00:15",
+          "kbs": 80,
+          "vel": 1000
+        }
+      ],
+      "servicios": [
+        "proxmox-backup",
+        "proxmox-backup-proxy",
+        "ssh"
+      ],
+      "actualizaciones": {
+        "pendientes": 0
+      }
+    },
+    "nas": {
+      "so": "Debian GNU/Linux 12 (NAS)",
+      "kernel": "6.1.0-40-amd64",
+      "cpu_modelo": "Intel Celeron J4125",
+      "nucleos": 4,
+      "virtual": "none",
+      "cpu": 4,
+      "ram_gb": 8,
+      "ram_pct": 38,
+      "uptime_dias": 88,
+      "discos": [
+        {
+          "punto": "/",
+          "gb": 32,
+          "uso": 41
+        },
+        {
+          "punto": "/volume1",
+          "gb": 21800,
+          "uso": 86,
+          "crece_h": 0.005,
+          "dev": "/dev/md2"
+        }
+      ],
+      "red": [
+        {
+          "nombre": "eth0",
+          "mac": "02:10:00:00:00:20",
+          "kbs": 200,
+          "vel": 1000
+        }
+      ],
+      "servicios": [
+        "smbd",
+        "rsync",
+        "ssh"
+      ],
+      "actualizaciones": {
+        "pendientes": 0
+      }
+    },
+    "recepcion": {
+      "so": "Ubuntu 24.04.3 LTS",
+      "kernel": "6.8.0-90-generic",
+      "cpu_modelo": "Intel Core i5-13500",
+      "nucleos": 8,
+      "virtual": "none",
+      "cpu": 6,
+      "ram_gb": 16,
+      "ram_pct": 45,
+      "discos": [
+        {
+          "punto": "/",
+          "gb": 512,
+          "uso": 38,
+          "dev": "/dev/nvme0n1p2"
+        }
+      ],
+      "red": [
+        {
+          "nombre": "eth0",
+          "mac": "02:10:00:00:01:01",
+          "kbs": 30,
+          "vel": 1000
+        }
+      ],
+      "servicios": [
+        "ssh",
+        "cups",
+        "NetworkManager"
+      ],
+      "actualizaciones": {
+        "pendientes": 0
+      }
+    },
+    "contabilidad1": {
+      "so": "Ubuntu 24.04.3 LTS",
+      "kernel": "6.8.0-90-generic",
+      "cpu_modelo": "Intel Core i5-13500",
+      "nucleos": 8,
+      "virtual": "none",
+      "cpu": 14,
+      "ram_gb": 16,
+      "ram_pct": 62,
+      "discos": [
+        {
+          "punto": "/",
+          "gb": 512,
+          "uso": 52,
+          "dev": "/dev/nvme0n1p2"
+        }
+      ],
+      "red": [
+        {
+          "nombre": "eth0",
+          "mac": "02:10:00:00:01:02",
+          "kbs": 30,
+          "vel": 1000
+        }
+      ],
+      "servicios": [
+        "ssh",
+        "cups",
+        "NetworkManager"
+      ],
+      "actualizaciones": {
+        "pendientes": 0
+      }
+    },
+    "contabilidad2": {
+      "so": "Ubuntu 24.04.3 LTS",
+      "kernel": "6.8.0-90-generic",
+      "cpu_modelo": "Intel Core i5-13500",
+      "nucleos": 8,
+      "virtual": "none",
+      "cpu": 11,
+      "ram_gb": 16,
+      "ram_pct": 58,
+      "discos": [
+        {
+          "punto": "/",
+          "gb": 512,
+          "uso": 91,
+          "dev": "/dev/nvme0n1p2"
+        }
+      ],
+      "red": [
+        {
+          "nombre": "eth0",
+          "mac": "02:10:00:00:01:03",
+          "kbs": 30,
+          "vel": 1000
+        }
+      ],
+      "servicios": [
+        "ssh",
+        "cups",
+        "NetworkManager"
+      ],
+      "actualizaciones": {
+        "pendientes": 0
+      },
+      "fallidos": []
+    },
+    "direccion": {
+      "so": "Ubuntu 24.04.3 LTS",
+      "kernel": "6.8.0-90-generic",
+      "cpu_modelo": "Intel Core i5-13500",
+      "nucleos": 8,
+      "virtual": "none",
+      "cpu": 8,
+      "ram_gb": 16,
+      "ram_pct": 50,
+      "discos": [
+        {
+          "punto": "/",
+          "gb": 512,
+          "uso": 47,
+          "dev": "/dev/nvme0n1p2"
+        }
+      ],
+      "red": [
+        {
+          "nombre": "eth0",
+          "mac": "02:10:00:00:01:04",
+          "kbs": 30,
+          "vel": 1000
+        }
+      ],
+      "servicios": [
+        "ssh",
+        "cups",
+        "NetworkManager"
+      ],
+      "actualizaciones": {
+        "pendientes": 12,
+        "seguridad": 4,
+        "reinicio": true
+      }
+    }
+  }
+}

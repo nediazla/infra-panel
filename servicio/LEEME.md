@@ -46,3 +46,10 @@ unset admin lector
 ```
 
 Configura WEB con la ruta absoluta de la copia de la web y DATOS con la copia preparada. Arranca la unidad independiente con el binario sin argumentos. Comprueba ambos roles y las capturas antes de entregar a Nelson.
+
+## Demo con infraestructura ficticia
+
+`servicio/demo/` describe «Ejemplo S.L.» (19 equipos). El binario `demo-simulador` (panel-rs/src/bin) envía cada 30 s
+informes de agente ficticios según `simulador.json`, con los tokens de `agentes.json` de la demo. Unidad
+`infra-panel-demo-simulador` en la LXC panel. Los equipos sin agente usan `ping_ip: 127.0.0.1` para «responder».
+**Nunca** se instala en un cliente.
