@@ -3,7 +3,7 @@
 Rama `servicio` de `~/infra-panel`. Preguntas, respuestas y fuentes en `GRILL.md`. Encargo para `encargo-codex ~/infra-panel docs/servicio/SPEC.md`.
 
 ## Objetivo
-Que el mismo infra-panel se pueda instalar en la red de un cliente (PYME), con sus módulos, sus usuarios, su marca, avisos por correo e informe mensual, **sin cambiar en nada el panel de casa**.
+Mejorar **nuestro** infra-panel para poder venderlo como servicio: «nd2tech te lo instala en tu infraestructura». Nelson, 2026-12-18: «es aplicarle estas mejoras al nuestro». Nuestro panel es la instalación de referencia: las mejoras se usan primero en casa y después se instalan igual en cada cliente, con sus módulos, usuarios, marca, avisos por correo e informe mensual.
 
 ## Alcance
 1. **Módulos** en `datos/config.json` → `"modulos": {"ilo","unifi","scrutiny","wazuh","seguridad","lab","docker_host","donde_cabe","tablet"}`.
@@ -24,7 +24,7 @@ Que el mismo infra-panel se pueda instalar en la red de un cliente (PYME), con s
    - Alertas nuevas del mismo equipo en 60 s → un solo correo, y lo mismo con las resueltas.
    - Tope de 20 correos por hora, configurable; por encima, un resumen.
    - Cola persistente en sqlite con reintentos.
-   - Módulo `correo` desactivado por defecto: en casa no cambia nada.
+   - Módulo `correo` desactivado hasta configurar el SMTP (en casa lo activa Claude en el paso «Después»).
 4. **Informe mensual**: vista imprimible `#informe?mes=AAAA-MM` (CSS `@media print`, A4) con:
    - disponibilidad por equipo y servicio (del histórico sqlite);
    - incidencias con duración;
@@ -48,7 +48,7 @@ Que el mismo infra-panel se pueda instalar en la red de un cliente (PYME), con s
 ## Fuera de alcance
 - Acceso por Internet (Nelson: solo desde la red del cliente). Soporte por WireGuard: fase posterior.
 - Facturación, licencias, multi-cliente en una misma instalación.
-- Cambiar el aspecto o el comportamiento del panel de casa. Con la `datos/` real, todo debe verse y funcionar **igual que ahora**.
+- Romper el panel de casa. Con la `datos/` real y sin `modulos`, todo debe seguir funcionando igual; las mejoras nuevas (usuarios, correo, informe) se **activan en casa** en un paso aparte.
 - Tocar producción (LXC panel :8095), los hosts o `~/infra-monitor` (de allí solo se copian los fondos). Sin push.
 
 ## Criterio de hecho
@@ -68,6 +68,18 @@ Que el mismo infra-panel se pueda instalar en la red de un cliente (PYME), con s
 - Sin secretos en git.
 - Anotar en `.encargo-NOTES.md`. Commits pequeños en la rama `servicio`.
 - Las capturas y la instancia demo :8096 las hace Claude. Codex no lanza Chromium.
+
+## Después de Codex (Claude)
+1. Revisar, montar la demo :8096 y hacer capturas.
+2. Fusionar `servicio` en `main` y desplegar con safe-deploy.
+3. **Activarlo en nuestro panel** (:8095):
+   - usuarios: admin Nelson; lector, si lo quiere;
+   - correo: SMTP por decidir con Nelson;
+   - informe mensual;
+   - Ajustes.
+
+   Los módulos de casa siguen todos activados y el fondo «casa» se mantiene salvo que Nelson diga otra cosa.
+4. Verificarlo en :8095 y en la tablet (proxy `/panel/`).
 
 ## SUPOSICIONES
 1. Rol `operador` además de admin y lector.
