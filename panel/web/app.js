@@ -1155,7 +1155,7 @@ function vistaActual() {
   if (v === "red" && !modulo("unifi")) return "inicio";
   if (EN_TABLET && v === "topologia") return "inicio";
   if (v === "seguridad") { if (modulo("seguridad")) location.replace("/seguridad/"); return "inicio"; } // enlace antiguo: ahora es una página propia
-  return ["inicio", "topologia", "equipos", "red", "accesos", "alertas"].includes(v) ? v : v === "servicios" ? "equipos" : "inicio";
+  return ["inicio", "topologia", "diagrama", "equipos", "red", "accesos", "alertas"].includes(v) ? v : v === "servicios" ? "equipos" : "inicio";
 }
 // anima la entrada de una zona solo al llegar a ella (no en cada refresco de 5 s)
 function animarEntrada(el) {

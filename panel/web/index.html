@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="vistas.css">
 <link rel="stylesheet" href="estilo-cristal.css">
 <link rel="stylesheet" href="servicio.css">
+<link rel="stylesheet" href="diagrama.css">
 </head>
 <body>
 <div id="login" hidden>
@@ -32,6 +33,7 @@
     <nav id="vistas">
       <a href="#inicio" data-v="inicio" title="Inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/></svg><span class="txt">Inicio</span></a>
       <a href="#topologia" data-v="topologia" title="Topología"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5v4M12 11.5l-5.5 5.5M12 11.5l5.5 5.5"/></svg><span class="txt">Topología</span></a>
+      <a href="#diagrama" data-v="diagrama" title="Diagrama"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2.5" width="8" height="5" rx="1"/><rect x="2.5" y="16.5" width="8" height="5" rx="1"/><rect x="13.5" y="16.5" width="8" height="5" rx="1"/><path d="M12 7.5v4.5M6.5 16.5V12h11v4.5"/></svg><span class="txt">Diagrama</span></a>
       <a href="#equipos" data-v="equipos" title="Equipos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><span class="txt">Equipos</span><span class="cuenta" id="n-equipos"></span></a>
       <a href="#red" data-v="red" title="Red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a14.5 14.5 0 0 1 20 0"/><circle cx="12" cy="19.5" r="1"/></svg><span class="txt">Red</span></a>
       <span id="n-servicios" hidden></span>
@@ -97,6 +99,11 @@
         <div class="zoom"><button id="zoom-menos" title="Alejar">−</button><span id="zoom-nivel">100%</span><button id="zoom-mas" title="Acercar">+</button><button id="zoom-ajustar" title="Ver todo">Ajustar</button></div></div>
       <div id="topologia"></div>
     </section>
+    <section class="vista panel" id="v-diagrama" hidden>
+      <div class="cab-equipos cab-diagrama"><h2>Diagrama</h2><span class="ayuda">Esquema de la red con puertos, redes y LXC/VM en vivo · rueda para zoom, arrastra para moverte, pulsa un equipo para su detalle</span>
+        <div class="zoom"><button id="dg-menos" title="Alejar">−</button><span id="dg-zoom-nivel">100%</span><button id="dg-mas" title="Acercar">+</button><button id="dg-ajustar" title="Ver todo">Ajustar</button></div></div>
+      <div id="diagrama"></div>
+    </section>
     <section class="vista" id="v-equipos" hidden>
       <div class="cab-equipos"><h2>Equipos</h2><span class="ayuda">CPU, RAM, GPU y disco de cada equipo · pulsa uno para ver sus LXC, VMs, contenedores y servicios</span></div>
       <div id="arbol"></div>
@@ -143,5 +150,6 @@
 <script src="app.js"></script>
 <script src="vistas.js"></script>
 <script src="expuesto.js"></script>
+<script src="diagrama.js"></script>
 </body>
 </html>

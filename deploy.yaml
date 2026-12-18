@@ -8,6 +8,7 @@ host: panel                # alias ssh del destino
 tests:                     # cualquier fallo para el despliegue
   - cd panel && node test_web.cjs
   - cd panel && node test_expuesto_web.cjs
+  - cd panel && node test_diagrama.cjs
   - cd panel-rs && cargo test -q --release
   - cd panel-rs && cargo build -q --release && cd .. && python3 panel/test_http.py rs panel-rs/target/release/infra-panel
 
@@ -36,6 +37,8 @@ verificacion:
     - {url: "http://192.168.1.150:8095/vistas.js", local: panel/web/vistas.js}
     - {url: "http://192.168.1.150:8095/vistas.css", local: panel/web/vistas.css}
     - {url: "http://192.168.1.150:8095/estilo-cristal.css", local: panel/web/estilo-cristal.css}
+    - {url: "http://192.168.1.150:8095/diagrama.js", local: panel/web/diagrama.js}
+    - {url: "http://192.168.1.150:8095/diagrama.css", local: panel/web/diagrama.css}
   pantalla:                # Chromium sin ventana: no toca la pantalla de Nelson
     url: "http://192.168.1.150:8095/#inicio"
     ancho: 1440

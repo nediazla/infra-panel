@@ -1,0 +1,166 @@
+/* Pestaña «Diagrama»: estilo de homelab-diagram (MIT, Goblinmine) — tema oscuro, Fira Sans/Code (OFL). */
+@font-face { font-family: "Fira Sans"; src: url(diagrama/fuentes/FiraSans-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Fira Sans"; src: url(diagrama/fuentes/FiraSans-Medium.woff2) format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Fira Sans"; src: url(diagrama/fuentes/FiraSans-SemiBold.woff2) format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Fira Sans"; src: url(diagrama/fuentes/FiraSans-Bold.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Fira Code"; src: url(diagrama/fuentes/FiraCode-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+
+#v-diagrama { display: flex; flex-direction: column; min-height: 0; }
+#v-diagrama[hidden] { display: none; }
+#diagrama {
+  --dg-fondo: #0b0f15; --dg-rejilla: #151c26; --dg-panel: #111821; --dg-panel2: #161f2b; --dg-chip: #19222e;
+  --dg-borde: #253042; --dg-texto: #e6edf3; --dg-tenue: #8d9aab; --dg-debil: #5d6a7c; --dg-hw: #c08a5c;
+  --dg-ip: #e57000; --dg-enlace: #79c0ff; --dg-ok: #3fb950; --dg-aviso: #e3b341; --dg-critico: #f85149;
+  position: relative; overflow: hidden; height: calc(100vh - 190px); min-height: 520px; border-radius: 14px;
+  background: var(--dg-fondo) radial-gradient(circle, var(--dg-rejilla) 1.2px, transparent 1.4px) 0 0 / 22px 22px;
+  border: 1px solid var(--dg-borde); cursor: grab; user-select: none; touch-action: none;
+  font-family: "Fira Sans", system-ui, sans-serif; color: var(--dg-texto);
+}
+#diagrama.moviendo { cursor: grabbing; }
+#dg-lienzo { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#dg-cables { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 1; overflow: visible; }
+#dg-contenido { position: relative; display: flex; gap: 70px; align-items: flex-start; padding: 30px; width: max-content; }
+.dg-cable { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.dg-cable-etq { font: 500 11px "Fira Code", monospace; fill: var(--dg-tenue); paint-order: stroke; stroke: var(--dg-fondo); stroke-width: 4px; }
+
+/* lateral: título, redes y leyenda */
+.dg-lateral { width: 340px; flex: none; display: flex; flex-direction: column; gap: 22px; position: relative; z-index: 2; }
+.dg-titulo h2 { font-size: 34px; font-weight: 700; margin: 0; color: var(--dg-texto); }
+.dg-titulo p { margin: 2px 0 0; color: var(--dg-tenue); font-size: 13px; }
+.dg-caja { background: var(--dg-panel); border: 1px solid var(--dg-borde); border-radius: 10px; padding: 14px 14px 10px; }
+.dg-caja h3 { margin: 0 0 12px; font-size: 16px; font-weight: 600; color: var(--dg-texto); }
+.dg-red { border: 1px solid var(--dg-borde); border-left: 3px solid var(--c); background: var(--dg-panel2); border-radius: 6px; padding: 7px 10px; margin-bottom: 7px; }
+.dg-red-cab { display: grid; grid-template-columns: 62px 1fr auto; gap: 8px; align-items: baseline; font-size: 12.5px; }
+.dg-red-cab b { color: var(--c); font: 500 11.5px "Fira Code", monospace; }
+.dg-red-cab span { font-weight: 600; }
+.dg-red-cab code { font: 400 11.5px "Fira Code", monospace; color: var(--dg-texto); }
+.dg-red-sub { color: var(--dg-tenue); font-size: 11px; margin-top: 2px; line-height: 1.35; }
+.dg-ley { display: flex; align-items: center; gap: 10px; color: var(--dg-tenue); font-size: 11.5px; margin: 7px 0; }
+.dg-ley > svg, .dg-ley > .dg-ejemplo-g { width: 44px; flex: none; }
+.dg-ejemplo-g { display: inline-flex; gap: 4px; align-items: center; }
+.dg-ejemplo-g i { display: block; width: 12px; background: var(--dg-aviso); }
+.dg-credito { color: var(--dg-debil); font-size: 11px; margin: 0; }
+
+/* filas principales */
+.dg-principal { display: flex; flex-direction: column; align-items: center; gap: 90px; position: relative; z-index: 2; }
+.dg-fila { display: flex; gap: 46px; align-items: flex-start; justify-content: center; }
+.dg-abajo { align-items: flex-start; }
+
+/* nube */
+.dg-nube { position: relative; width: 230px; height: 120px; display: grid; place-content: center; text-align: center; cursor: pointer; }
+.dg-nube svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dg-nube path { fill: #1a2433; stroke: #3a4a60; stroke-width: 2; }
+.dg-nube b { position: relative; font-size: 20px; font-weight: 600; margin-top: 18px; }
+.dg-nube span { position: relative; color: var(--dg-tenue); font-size: 11px; }
+
+/* tarjeta de equipo con pestaña */
+.dg-disp { position: relative; min-width: 250px; max-width: 520px; cursor: pointer; --borde: var(--dg-borde); }
+.dg-disp.s-aviso { --borde: var(--dg-aviso); }
+.dg-disp.s-critico { --borde: var(--dg-critico); }
+.dg-disp.s-apagado { opacity: .55; }
+.dg-pest {
+  display: inline-flex; align-items: baseline; gap: 6px; height: 30px; padding: 7px 26px 0 12px; position: relative; top: 1px;
+  background: var(--dg-panel); border: 1px solid var(--borde); border-bottom: 0; border-radius: 9px 0 0 0;
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 100%, 0 100%); font-size: 13px; white-space: nowrap;
+}
+.dg-pest::after { content: ""; position: absolute; right: 0; top: 0; width: 1px; height: 36px; background: var(--borde); transform-origin: 0 0; transform: translateX(-16px) rotate(-28deg); }
+.dg-pest b { font-size: 15px; font-weight: 700; }
+.dg-pest span { color: var(--dg-tenue); font-size: 12px; font-weight: 500; }
+.dg-punto { width: 7px; height: 7px; border-radius: 50%; background: var(--dg-ok); align-self: center; }
+.s-aviso .dg-punto { background: var(--dg-aviso); }
+.s-critico .dg-punto { background: var(--dg-critico); }
+.s-apagado .dg-punto { background: var(--dg-debil); }
+.dg-cuerpo { background: var(--dg-panel); border: 1px solid var(--borde); border-radius: 0 12px 12px 12px; padding: 12px 14px 14px; }
+.dg-disp:hover .dg-cuerpo, .dg-disp:hover .dg-pest { border-color: #58a6ff; }
+.dg-cab { display: flex; gap: 12px; align-items: center; }
+.dg-logo { width: 34px; height: 34px; flex: none; }
+.dg-datos { min-width: 0; }
+.dg-modelo { font-weight: 600; font-size: 13px; }
+.dg-ip { font: 400 11.5px "Fira Code", monospace; color: var(--dg-ip); }
+.dg-ip span { color: var(--dg-ip); opacity: .8; }
+.dg-so { color: var(--dg-tenue); font-size: 11.5px; }
+.dg-sec { color: var(--dg-hw); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; margin: 14px 0 6px; }
+.dg-pie { color: var(--dg-tenue); font-size: 11px; margin-top: 10px; font-family: "Fira Code", monospace; }
+
+/* fila de puertos */
+.dg-puertos { display: flex; gap: 6px; margin-top: 12px; }
+.dg-jack { width: 40px; display: flex; flex-direction: column; align-items: center; gap: 3px; --c: #3a475a; }
+.dg-jack.sep { margin-left: 14px; }
+.dg-jack .num { color: var(--dg-tenue); font-size: 9.5px; }
+.dg-jack .boca { width: 34px; height: 26px; border-radius: 4px; background: #1b222c; border: 2px solid #2a3443; display: grid; place-items: center; }
+.dg-jack .boca i { width: 18px; height: 11px; background: #0b0f15; border-radius: 1px; clip-path: polygon(0 0, 100% 0, 100% 70%, 72% 70%, 72% 100%, 28% 100%, 28% 70%, 0 70%); }
+.dg-jack.up .boca { border-color: var(--c); background: #1d2734; }
+.dg-jack .led { width: 10px; height: 3px; border-radius: 2px; background: #253042; }
+.dg-jack.up .led { background: var(--dg-ok); box-shadow: 0 0 6px var(--dg-ok); }
+.dg-jack.off .boca { opacity: .4; }
+.dg-jack .etq { color: var(--dg-tenue); font-size: 9.5px; max-width: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.dg-jack.mini { width: 44px; }
+.dg-jack.mini .boca { width: 26px; height: 18px; }
+.dg-jack.mini .boca i { width: 12px; height: 8px; }
+
+/* hardware y almacenamiento */
+.dg-hv { display: flex; gap: 18px; align-items: flex-start; }
+.dg-col-hw { width: 230px; flex: none; }
+.dg-hw { display: flex; gap: 10px; align-items: center; background: #151d29; border: 1px solid #2e3a4c; border-left: 3px solid var(--dg-hw); border-radius: 6px; padding: 7px 9px; margin-bottom: 6px; }
+.dg-hw-ico { width: 18px; height: 18px; flex: none; }
+.dg-hw .k { color: var(--dg-hw); font-size: 9.5px; font-weight: 700; letter-spacing: .05em; }
+.dg-hw .v { font-size: 12.5px; font-weight: 600; }
+.dg-hw .s { color: var(--dg-tenue); font-size: 10.5px; }
+.dg-pool { background: #151d29; border: 1px solid #2e3a4c; border-radius: 8px; padding: 9px 10px; margin-top: 10px; }
+.dg-pool-t { display: flex; gap: 8px; align-items: center; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+.dg-vol { display: grid; grid-template-columns: 70px 1fr 52px; gap: 8px; align-items: center; font-size: 11px; margin: 4px 0; }
+.dg-vol span:last-child { color: var(--dg-tenue); text-align: right; font-family: "Fira Code", monospace; font-size: 10.5px; }
+.dg-barra { height: 5px; border-radius: 3px; background: #253042; overflow: hidden; }
+.dg-barra i { display: block; height: 100%; background: #58a6ff; }
+.dg-barra.alto i { background: #f0883e; }
+
+/* invitados (LXC/VM) agrupados */
+.dg-col-inv { min-width: 0; }
+.dg-grupo { border: 1px solid var(--dg-borde); border-radius: 10px; padding: 8px 10px 10px; margin-bottom: 10px; background: #0f151e; }
+.dg-grupo-cab { display: flex; gap: 8px; align-items: center; color: var(--dg-tenue); font-size: 11px; margin-bottom: 8px; }
+.dg-grupo-cab span:first-child { color: var(--dg-texto); font-weight: 600; font-size: 12px; }
+.dg-grupo-cab span:nth-child(2) { font-family: "Fira Code", monospace; }
+.dg-grupo-items { display: grid; grid-template-columns: repeat(3, 205px); gap: 8px; }
+.dg-inv { background: var(--dg-panel2); border: 1px solid var(--dg-borde); border-radius: 8px; padding: 8px 9px; cursor: pointer; }
+.dg-inv:hover { border-color: #58a6ff; }
+.dg-inv.s-aviso { border-color: var(--dg-aviso); }
+.dg-inv.s-critico { border-color: var(--dg-critico); }
+.dg-inv.s-apagado { opacity: .5; }
+.dg-inv-cab { display: flex; gap: 8px; align-items: flex-start; }
+.dg-inv-ico { width: 20px; height: 20px; flex: none; margin-top: 1px; }
+.dg-inv-txt { flex: 1; min-width: 0; }
+.dg-inv-txt b { font-size: 12.5px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-inv-id { color: var(--dg-debil); font: 400 10px "Fira Code", monospace; text-align: right; line-height: 1.35; }
+.dg-inv-sub { color: var(--dg-tenue); font-size: 10.5px; margin-top: 3px; }
+.dg-svc { display: grid; grid-template-columns: 8px auto 1fr; gap: 6px; align-items: center; font-size: 11px; margin-top: 4px; }
+.dg-svc b { font-weight: 600; }
+.dg-url { color: var(--dg-enlace); font: 400 10.5px "Fira Code", monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-svcs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+.dg-pill { margin-left: auto; border: 1px solid var(--c); color: var(--c); border-radius: 5px; padding: 1px 6px; font: 600 9.5px "Fira Code", monospace; background: color-mix(in srgb, var(--c) 12%, transparent); }
+.dg-lamp { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--dg-ok); flex: none; }
+.dg-lamp.aviso { background: var(--dg-aviso); }
+.dg-lamp.critico { background: var(--dg-critico); }
+.dg-lamp.apagado, .dg-lamp:not(.ok):not(.aviso):not(.critico):not(.apagado) { background: var(--dg-debil); }
+
+/* clientes Wi-Fi / dispositivos detrás de un equipo */
+.dg-clientes { display: flex; flex-direction: column; gap: 3px; }
+.dg-cli { display: flex; gap: 7px; align-items: center; font-size: 11.5px; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
+.dg-cli:hover { background: var(--dg-chip); }
+.dg-cli .dg-ip { margin-left: auto; padding-left: 10px; }
+.dg-cli.s-apagado { opacity: .55; }
+
+/* zona de servidores */
+.dg-zona { border: 1.5px dashed #3a475a; border-radius: 16px; padding: 14px 20px 22px; }
+.dg-zona-t { display: flex; flex-direction: column; margin-bottom: 18px; }
+.dg-zona-t b { font-size: 15px; font-weight: 600; }
+.dg-zona-t span { color: var(--dg-tenue); font-size: 11px; }
+.dg-zona-c { display: flex; gap: 30px; align-items: flex-start; }
+.dg-zona .dg-disp { max-width: none; }
+
+/* barra de zoom */
+.cab-diagrama .zoom { margin-left: auto; }
+.dg-titulo h2 { text-transform: none; letter-spacing: 0; font-family: "Fira Sans", system-ui, sans-serif; }
+.dg-caja h3, .dg-disp b, .dg-zona-t b { text-transform: none; letter-spacing: 0; }
+.dg-disp.dg-switch, .dg-disp.dg-grande { max-width: none; }
+.dg-router .dg-jack .etq { max-width: 60px; }
+.dg-router .dg-jack { width: 62px; }
