@@ -9,7 +9,8 @@
     "docker_host": false,
     "donde_cabe": false,
     "tablet": false,
-    "correo": false
+    "correo": false,
+    "accesos": false
   },
   "marca": {
     "nombre": "Ejemplo S.L.",

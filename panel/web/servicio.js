@@ -6,13 +6,14 @@ function configurar(p) {
   EN_TABLET = modulo("tablet") && location.pathname.startsWith("/panel/");
   document.documentElement.classList.toggle("en-tablet", EN_TABLET);
   for (const [selector, visible] of [
-    ['[data-v="red"]', modulo("unifi")], ['a[href="/seguridad/"]', modulo("seguridad")],
+    ['[data-v="red"]', modulo("unifi")], ['[data-v="accesos"], #v-accesos', modulo("accesos")], ['a[href="/seguridad/"]', modulo("seguridad")],
     [".d-cabe", modulo("donde_cabe")], [".d-riesgo, .panel:has(#d-wazuh)", modulo("wazuh")],
     ['[data-v="ajustes"]', p.cliente && p.rol === "admin"], ['[data-v="informe"]', p.cliente],
     ["#gestionado", p.cliente || !!p.marca], ["#cliente", !!p.marca],
     [".panel:has(#d-watts)", modulo("ilo")],
     ['.dash-seccion:has(+ .dash-gpus),.dash-gpus,.dash-red-equipos,.panel:has(#d-ping),.panel:has(#d-trafico)' , modulo("lab")]
   ]) document.querySelectorAll(selector).forEach(el => el.hidden = !visible);
+  if (!modulo("accesos") && location.hash.startsWith("#accesos")) location.hash = "#inicio";
   if (p.marca) {
     $("#cliente").textContent = document.title = p.marca.nombre || "";
     if (["logo.png","logo.svg"].includes(p.marca.logo)) {
