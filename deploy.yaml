@@ -55,6 +55,7 @@ verificacion:
       - {selector: "#d-cabe .u-fila", min: 3, nombre: "filas de ¿Dónde cabe?"}
       - {selector: "#d-cabe .cabe.si", min: 3, nombre: "trabajos que caben"}
       - {selector: "#d-diag .diag-fila", min: 5, nombre: "filas del Diagnóstico"}
+      - {selector: "#d-riesgo tbody tr", min: 3, nombre: "filas de Parches por riesgo"}
 
 rollback:                  # restaura la copia de este despliegue y vuelve a comprobar
   comando: cat {copia} | ssh {host} 'tar xzf - -C /opt/infra-panel/panel && chown -R panel:panel /opt/infra-panel/panel/web && systemctl restart infra-panel'
