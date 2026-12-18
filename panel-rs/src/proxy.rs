@@ -3,7 +3,6 @@
 
 use crate::global::Global;
 use crate::http::{Peticion, responder};
-use crate::sesion::sesion_valida;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
@@ -63,8 +62,7 @@ fn copiar_cuerpo(r: &mut BufReader<TcpStream>, chunked: bool, s: &mut dyn Write)
 
 pub fn proxy_seguridad(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
     let ahora = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
-    let secreto_sesion = g.datos.config.get().get("secreto").and_then(|v| v.as_str()).unwrap_or("").to_string();
-    if !sesion_valida(&secreto_sesion, p.cabecera("Cookie"), ahora) {
+    if crate::gestion::identidad(g,p.cabecera("Cookie"),ahora).is_none() {
         return responder(s, 401, br#"{"error":"sesion"}"#, "application/json", &[]);
     }
     let baja = p.ruta.to_ascii_lowercase();

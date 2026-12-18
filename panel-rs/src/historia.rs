@@ -43,7 +43,10 @@ fn preparar(c: &Connection) -> rusqlite::Result<()> {
     // WAL: las lecturas largas (panorama, historia) no bloquean a los bucles que escriben
     c.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(()))?;
     c.execute_batch(
-        "CREATE TABLE IF NOT EXISTS m (host TEXT, ts INTEGER, cpu REAL, mem REAL, disco REAL, rx INTEGER, tx INTEGER, ping REAL);
+        "CREATE TABLE IF NOT EXISTS auditoria(quien TEXT,que TEXT,ts INTEGER DEFAULT(unixepoch()));
+         CREATE TABLE IF NOT EXISTS incidencias(host TEXT,nivel TEXT,texto TEXT,inicio INTEGER,fin INTEGER,reconocida TEXT);
+         CREATE TABLE IF NOT EXISTS cola(id INTEGER PRIMARY KEY,host TEXT,tipo TEXT,inicio INTEGER,proximo INTEGER,intentos INTEGER DEFAULT 0,enviado INTEGER,contenido TEXT);
+         CREATE TABLE IF NOT EXISTS m (host TEXT, ts INTEGER, cpu REAL, mem REAL, disco REAL, rx INTEGER, tx INTEGER, ping REAL);
          CREATE INDEX IF NOT EXISTS m_host_ts ON m(host, ts);
          CREATE TABLE IF NOT EXISTS resumen (ts INTEGER, online INTEGER, total INTEGER, critico INTEGER, aviso INTEGER, sv_ok INTEGER, sv_total INTEGER);
          CREATE INDEX IF NOT EXISTS resumen_ts ON resumen(ts);

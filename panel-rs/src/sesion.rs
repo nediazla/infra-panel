@@ -2,10 +2,8 @@
 
 use crate::ficheros::Datos;
 use hmac::{Hmac, KeyInit, Mac};
-use regex::Regex;
 use serde_json::{Value, json};
 use sha2::Sha256;
-use std::sync::LazyLock;
 
 pub const SESION_H: i64 = 24 * 30;
 
@@ -23,18 +21,8 @@ pub fn firmar(secreto: &str, exp: i64) -> String {
     format!("{exp}.{}", hex::encode(m.finalize().into_bytes()))
 }
 
-static COOKIE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"infra_sesion=(\d+)\.([0-9a-f]+)").unwrap());
 
-pub fn sesion_valida(secreto: &str, cookie: Option<&str>, ahora: f64) -> bool {
-    if secreto.is_empty() {
-        return false; // con la clave vacía cualquiera podría firmar
-    }
-    let Some(c) = COOKIE.captures(cookie.unwrap_or("")) else { return false };
-    let Ok(exp) = c[1].parse::<i64>() else { return false }; // una expiración que desborda nunca la firmó el panel
-    (exp as f64) > ahora && iguales(firmar(secreto, exp).as_bytes(), format!("{}.{}", &c[1], &c[2]).as_bytes())
-}
-
-fn scrypt_hex(clave: &str, sal: &[u8]) -> String {
+pub fn scrypt_hex(clave: &str, sal: &[u8]) -> String {
     let p = scrypt::Params::new(14, 8, 1).expect("parámetros scrypt");
     let mut out = [0u8; 64]; // hashlib.scrypt da 64 bytes por defecto
     scrypt::scrypt(clave.as_bytes(), sal, &p, &mut out).expect("scrypt");
@@ -49,7 +37,7 @@ pub fn clave_ok(config: &Value, clave: &str) -> bool {
     iguales(scrypt_hex(clave, &sal).as_bytes(), guardada.as_bytes())
 }
 
-fn aleatorio(n: usize) -> Vec<u8> {
+pub fn aleatorio(n: usize) -> Vec<u8> {
     let mut b = vec![0u8; n];
     getrandom::fill(&mut b).expect("getrandom");
     b
@@ -94,25 +82,6 @@ mod tests {
     }
 
     #[test]
-    fn sesion_buena_y_caducada() {
-        let c = format!("infra_sesion={}", firmar(S, 2_000_000_000));
-        assert!(sesion_valida(S, Some(&c), 1_999_999_999.0));
-        assert!(!sesion_valida(S, Some(&c), 2_000_000_000.0));
-        assert!(!sesion_valida("otro", Some(&c), 1.0));
-        assert!(!sesion_valida(S, None, 1.0));
-    }
-
-    #[test]
-    fn cookie_rara_401() {
-        let buena = firmar(S, 2_000_000_000);
-        for c in ["infra_sesion=abc", "infra_sesion=99999999999999999999.ab", "infra_sesion=", "infra_sesion=02000000000.ab", "x=1"] {
-            assert!(!sesion_valida(S, Some(c), 1.0), "{c}");
-        }
-        let lista = format!("tema=oscuro; infra_sesion={buena}; otra=1");
-        assert!(sesion_valida(S, Some(&lista), 1.0));
-    }
-
-    #[test]
     fn inicializar_crea_config_y_agentes() {
         let d = tempfile::tempdir().unwrap();
         let datos = Datos::new(&d.path().join("nuevo"));
@@ -128,11 +97,4 @@ mod tests {
         assert_eq!(std::fs::read(&datos.config.ruta).unwrap(), antes);
     }
 
-    #[test]
-    fn sin_secreto_no_hay_sesion_valida() {
-        // revisión Codex: con `secreto` ausente se firmaba con la clave vacía, que cualquiera conoce
-        let exp = 2_000_000_000;
-        let c = format!("infra_sesion={}", firmar("", exp));
-        assert!(!sesion_valida("", Some(&c), 1.0));
-    }
 }

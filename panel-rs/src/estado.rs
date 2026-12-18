@@ -43,6 +43,7 @@ pub fn estado(g: &Global, ahora: f64) -> Value {
     let reps = l(&g.reportes).clone();
     let pings = l(&g.pings).clone();
     let snmp = l(&g.snmp).clone();
+    let config = g.datos.config.get(); let activo = |k| crate::gestion::activo(&config,k);
     let ilo = l(&g.ilo).clone();
     let scrutiny = l(&g.scrutiny).clone();
     let serv_estado = l(&g.serv_estado).clone();
@@ -70,7 +71,7 @@ pub fn estado(g: &Global, ahora: f64) -> Value {
         por_nombre.insert(normal(ns(n, "nombre")), ns(n, "id").to_string());
     }
     // WiFi: lo que el AP UniFi tiene conectado cuelga de él; lo demás, de la WiFi del router (datos de hace < 5 min)
-    {
+    if activo("unifi") {
         let reg = g.datos.registro.get(); // fuera del candado: puede leer disco
         let u = l(&g.unifi);
         if ids.contains(UNIFI_AP) && ahora - u.ts < 300.0 {
@@ -231,11 +232,12 @@ pub fn estado(g: &Global, ahora: f64) -> Value {
             Value::Null
         };
         n.insert("snmp".into(), snmp_vista);
+        if !activo("ilo") {n.remove("ilo");} if !activo("scrutiny"){n.remove("scrutiny");}
         let il = if verdad(n.get("ilo")) { ilo.get(&id).cloned().unwrap_or(Value::Null) } else { Value::Null };
-        n.insert("ilo_datos".into(), il.clone());
+        if activo("ilo") { n.insert("ilo_datos".into(), il.clone()); }
         let nodo_v = Value::Object(n.clone());
         let smart = crate::scrutiny::de_nodo(&nodo_v, &scrutiny);
-        n.insert("smart".into(), smart.clone().unwrap_or(Value::Null));
+        if activo("scrutiny") { n.insert("smart".into(), smart.clone().unwrap_or(Value::Null)); }
         let nodo_v = Value::Object(n.clone());
         let ping_v = n.get("ping").cloned().unwrap_or(Value::Null);
         let ilo_alertas = if verdad(n.get("ilo")) { ilo.get(&id) } else { None };
@@ -306,10 +308,12 @@ pub fn estado(g: &Global, ahora: f64) -> Value {
             json!({"nombre": gr.get("nombre"), "servicios": lista})
         })
         .collect();
-    json!({
+    let mut resultado = json!({
         "ts": ahora as i64, "nodos": nodos, "enlaces": enlaces, "redes": g.datos.redes.get(), "resumen": resumen,
         "servicios": servicios, "wazuh": g.datos.wazuh.get(), "expuesto": g.datos.expuesto.get(),
-    })
+    });
+    if !activo("wazuh"){resultado.as_object_mut().unwrap().remove("wazuh");}
+    resultado
 }
 
 #[cfg(test)]

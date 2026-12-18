@@ -1,4 +1,5 @@
 //! Servidor del infra-panel: traducción fiel de `panel/servidor.py`.
+mod gestion;
 
 mod ficheros;
 mod historia;
@@ -32,11 +33,12 @@ fn global_desde_entorno() -> global::Global {
         let exe = std::env::current_exe().unwrap_or_default();
         exe.parent().and_then(|p| p.parent()).map(|p| p.join("web")).unwrap_or_else(|| PathBuf::from("web"))
     });
+    let config = ficheros::Datos::new(&datos).config.get();
     global::Global::new(
         &datos,
         &web,
-        &env("SEGURIDAD_URL", "http://192.168.1.229:3100"),
-        &env("SCRUTINY_URL", "http://192.168.1.248:8080"),
+        &env("SEGURIDAD_URL", config["seguridad_url"].as_str().unwrap_or("http://192.168.1.229:3100")),
+        &env("SCRUTINY_URL", config["scrutiny_url"].as_str().unwrap_or("http://192.168.1.248:8080")),
     )
 }
 

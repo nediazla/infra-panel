@@ -87,7 +87,7 @@ fn entorno() -> Entorno {
 
 fn cookie() -> String {
     let exp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64 + 3600;
-    format!("infra_sesion={}", firmar("prueba", exp))
+    format!("infra_sesion={}", crate::gestion::cookie(&json!({"secreto":"prueba"}),&json!({"nombre":"admin","rol":"admin"}),exp))
 }
 
 struct Resp {

@@ -4,7 +4,8 @@ use crate::global::{Global, l};
 use crate::historia;
 use crate::py::verdad;
 use crate::reporte::{muestra_de_reporte, validar_gpus};
-use crate::sesion::{SESION_H, clave_ok, firmar, iguales, sesion_valida};
+use crate::gestion::*;
+use crate::sesion::{SESION_H, clave_ok, iguales};
 use serde_json::{Map, Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -248,6 +249,7 @@ fn post(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
             }
         }
         "/api/wazuh" | "/api/wazuh_detalle" => {
+            if !activo(&g.datos.config.get(),"wazuh"){return json_resp(s,404,&json!({}))}
             // resumen de alertas (cada 5 min) o detalle por equipo (cada hora) que calcula el propio contenedor wazuh
             if !token_de(g, "wazuh", &p.token()) {
                 return json_resp(s, 401, &json!({"error": "token"}));
@@ -263,7 +265,13 @@ fn post(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
             }
         }
         "/api/login" => {
-            std::thread::sleep(Duration::from_millis(500));
+            static INTENTOS:std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<std::net::IpAddr,Vec<f64>>>>=std::sync::LazyLock::new(Default::default);
+            let ip=s.peer_addr()?.ip();
+            {
+                let mut m=l(&INTENTOS);
+                m.retain(|_,v|v.last().is_some_and(|t|ahora()-t<300.));
+                if !permitir(m.entry(ip).or_default(),ahora()){return json_resp(s,429,&json!({"error":"limite"}))}
+            }
             let c = cuerpo_json(p).unwrap_or(Value::Null);
             let clave = c.get("clave").and_then(Value::as_str).unwrap_or("");
             if secreto(g).is_empty() {
@@ -271,16 +279,27 @@ fn post(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
             }
             // scrypt usa 16 MB y ~50 ms: de uno en uno para que no se pueda agotar la memoria con logins en paralelo
             static LOGIN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            let nombre=c["usuario"].as_str().map(str::trim).filter(|x|!x.is_empty()).unwrap_or("admin");
+            let config=g.datos.config.get();
             let ok = {
                 let _turno = l(&LOGIN);
-                clave_ok(&g.datos.config.get(), clave)
+                usuarios(&config).into_iter().find(|u|u["nombre"]==nombre && clave_ok(u,clave))
             };
-            if ok {
+            if let Some(u)=ok {
+                audit(g,nombre,"login");
                 let exp = (ahora() + (SESION_H * 3600) as f64) as i64;
-                let cookie = format!("infra_sesion={}; Max-Age={}; Path=/; HttpOnly; SameSite=Strict", firmar(&secreto(g), exp), SESION_H * 3600);
+                let cookie = format!("infra_sesion={}; Max-Age={}; Path=/; HttpOnly; SameSite=Strict", cookie(&config,&u,exp), SESION_H * 3600);
                 return responder(s, 200, json!({"ok": true}).to_string().as_bytes(), "application/json", &[("Set-Cookie", cookie)]);
             }
+            audit(g,nombre,"login fallido");
             json_resp(s, 403, &json!({"error": "clave incorrecta"}))
+        }
+        "/api/usuarios"|"/api/correo"|"/api/reconocer"|"/api/prueba"=>{
+            let Some(u)=identidad(g,p.cabecera("Cookie"),ahora()) else{return json_resp(s,401,&json!({}))};
+            let k=&p.ruta[5..];
+            if !autorizado(crate::py::s(&u,"rol"),k){return json_resp(s,403,&json!({}))}
+            let r=cuerpo_json(p).and_then(|b|cambiar(g,crate::py::s(&u,"nombre"),k,&b));
+            match r{Ok(())=>json_resp(s,200,&json!({"ok":true})),Err(e)=>json_resp(s,400,&json!({"error":e}))}
         }
         "/api/logout" => {
             responder(s, 200, json!({"ok": true}).to_string().as_bytes(), "application/json", &[("Set-Cookie", "infra_sesion=; Max-Age=0; Path=/".into())])
@@ -291,6 +310,7 @@ fn post(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
 
 fn get(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
     if p.ruta == "/seguridad" || p.ruta.starts_with("/seguridad/") {
+        if !activo(&g.datos.config.get(),"seguridad"){return json_resp(s,404,&json!({}))}
         return crate::proxy::proxy_seguridad(g, p, s);
     }
     if p.ruta == "/api/versiones" {
@@ -312,8 +332,15 @@ fn get(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
         return json_resp(s, 200, &Value::Object(datos));
     }
     if p.ruta.starts_with("/api/") {
-        if !sesion_valida(&secreto(g), p.cabecera("Cookie"), ahora()) {
-            return json_resp(s, 401, &json!({"error": "sesion"}));
+        let Some(u)=identidad(g,p.cabecera("Cookie"),ahora()) else{return json_resp(s,401,&json!({"error":"sesion"}))};
+        let c=g.datos.config.get();
+        match p.ruta.as_str(){
+            "/api/perfil"=>return json_resp(s,200,&json!({"nombre":u["nombre"],"rol":u["rol"],"modulos":c["modulos"],"marca":c["marca"],"wazuh":c["wazuh_url"],"scrutiny":g.scrutiny_url,"cliente":c.get("usuarios").is_some()})),
+            "/api/ajustes" if u["rol"]=="admin"=>return json_resp(s,200,&ajustes(&c)),
+            "/api/ajustes"=>return json_resp(s,403,&json!({})),
+            "/api/red" if !activo(&c,"unifi")=>return json_resp(s,404,&json!({})),
+            "/api/wazuh_equipo" if !activo(&c,"wazuh")=>return json_resp(s,404,&json!({})),
+            _=>()
         }
         let max_h = (24 * historia::RETENCION_DIAS) as f64;
         let horas = || -> Result<f64, ()> {
@@ -356,6 +383,21 @@ fn get(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
     }
     // ficheros estáticos: solo el nombre base, dentro de la carpeta web
     let nombre = if p.ruta.is_empty() || p.ruta == "/" { "index.html" } else { p.ruta.rsplit('/').next().unwrap_or("") };
+    if nombre=="fondo.webp"{
+        let c=g.datos.config.get();
+        let file=match c["fondo"].as_str().unwrap_or("casa"){
+            "casa"=>"casa.webp",
+            "nd2-1"=>"fondo-1.webp","nd2-2"=>"fondo-2.webp","nd2-3"=>"fondo-3.webp","nd2-4"=>"fondo-4.webp",
+            _=>return responder(s,204,b"","image/webp",&[])
+        };
+        if let Ok(b)=std::fs::read(g.web.join("fondos").join(file)){return responder(s,200,&b,"image/webp",&[("Cache-Control","no-store".into())])}
+    }
+    if matches!(nombre,"logo.png"|"logo.svg"){
+        if g.datos.config.get()["marca"]["logo"]==nombre && let Ok(b)=std::fs::read(g.datos.dir.join(nombre)) && logo(nombre,&b){
+            return responder(s,200,&b,if nombre=="logo.svg"{"image/svg+xml"}else{"image/png"},&[("Content-Security-Policy","default-src 'none'; sandbox".into()),("X-Content-Type-Options","nosniff".into())])
+        }
+        return responder(s,404,b"","text/plain",&[])
+    }
     let ruta = g.web.join(nombre);
     if nombre.is_empty() || nombre == "." || nombre == ".." || !ruta.is_file() {
         return responder(s, 404, b"no existe", "text/plain", &[]);

@@ -274,9 +274,9 @@ pub fn bucle_scrutiny(g: &Global) -> R {
 
 fn leer_unifi(g: &Global, agente: &ureq::Agent, clave: &str) -> R {
     let cab = [("X-API-KEY", clave), ("Accept", "application/json")];
-    let sitios = crate::red_http::get_json(agente, &format!("{}/sites", crate::unifi::UNIFI_URL), &cab)?;
+    let sitios = crate::red_http::get_json(agente, &format!("{}/sites", g.datos.config.get()["unifi_url"].as_str().unwrap_or(crate::unifi::UNIFI_URL)), &cab)?;
     let site = sitios.get("data").and_then(|d| d.get(0)).and_then(|d| d.get("id")).map(|x| crate::py::texto(Some(x))).ok_or("sin sites")?;
-    let cl = crate::red_http::get_json(agente, &format!("{}/sites/{site}/clients?limit=200", crate::unifi::UNIFI_URL), &cab)?;
+    let cl = crate::red_http::get_json(agente, &format!("{}/sites/{site}/clients?limit=200", g.datos.config.get()["unifi_url"].as_str().unwrap_or(crate::unifi::UNIFI_URL)), &cab)?;
     let cl = cl.get("data").and_then(Value::as_array).cloned().ok_or("sin data")?;
     {
         let mut u = l(&g.unifi);
@@ -389,6 +389,7 @@ pub fn arrancar_todos(g: &std::sync::Arc<Global>) {
         ("limpiar_historia", limpiar_historia),
     ];
     for (n, f) in bucles {
+        if !crate::gestion::activo(&g.datos.config.get(), n.trim_start_matches("bucle_")) {continue;}
         vigilado(n, g.clone(), f);
     }
 }
