@@ -290,3 +290,21 @@ fn sin_secreto_el_login_falla_y_nadie_entra() {
     assert_eq!(pedir(&e, "GET", "/api/estado", &[("Cookie", &c)], "").codigo, 401);
     assert_eq!(pedir(&e, "GET", "/seguridad/ok", &[("Cookie", &c)], "").codigo, 401);
 }
+
+#[test]
+fn detalle_de_wazuh_con_token_y_por_equipo_con_sesion() {
+    let e = entorno();
+    std::fs::write(e.g.datos.dir.join("agentes.json"), r#"{"wazuh": "tk"}"#).unwrap();
+    let cuerpo = r#"{"equipos": {"web": {"vulns": [["openssl", "3.0", "CVE-1", "High", 7.5, 2]], "paquetes": [["openssl", "3.0"]]}}}"#;
+    assert_eq!(pedir(&e, "POST", "/api/wazuh_detalle", &[("Authorization", "Bearer mal")], cuerpo).codigo, 401);
+    assert_eq!(pedir(&e, "POST", "/api/wazuh_detalle", &[("Authorization", "Bearer tk")], cuerpo).codigo, 200);
+    // el resumen de 5 min no se pisa con el detalle
+    assert!(!e.g.datos.dir.join("wazuh_resumen.json").exists());
+    assert_eq!(pedir(&e, "GET", "/api/wazuh_equipo?id=web", &[], "").codigo, 401);
+    let r: serde_json::Value = serde_json::from_slice(&con_sesion(&e, "/api/wazuh_equipo?id=web").cuerpo).unwrap();
+    assert_eq!(r["equipo"]["vulns"][0][2], "CVE-1");
+    assert!(r["recibido"].is_i64());
+    let r: serde_json::Value = serde_json::from_slice(&con_sesion(&e, "/api/wazuh_equipo?id=otro").cuerpo).unwrap();
+    assert!(r["equipo"].is_null());
+    assert_eq!(con_sesion(&e, "/api/wazuh_equipo").codigo, 400);
+}

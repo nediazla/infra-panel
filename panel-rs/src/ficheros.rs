@@ -86,6 +86,8 @@ pub struct Datos {
     pub ilo_cred: Json,
     pub servicios: Json,
     pub wazuh: Json,
+    /// vulnerabilidades y paquetes por equipo (Wazuh, cada hora): solo se sirve de equipo en equipo
+    pub wazuh_detalle: Json,
     pub registro: Json,
 }
 
@@ -102,6 +104,7 @@ impl Datos {
             ilo_cred: Json::new(dir, "ilo.json", json!({})),
             servicios: Json::new(dir, "servicios.json", json!({"grupos": []})),
             wazuh: Json::new(dir, "wazuh_resumen.json", Value::Null),
+            wazuh_detalle: Json::new(dir, "wazuh_detalle.json", json!({})),
             registro: Json::new(dir, "dispositivos.json", json!({})),
         }
     }

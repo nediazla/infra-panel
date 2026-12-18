@@ -664,6 +664,7 @@ function pestanas(n) {
     if (r.docker) t.push(["docker", "Docker", r.docker.length]);
     if (r.proxmox) t.push(["vms", "VMs", r.proxmox.vms.length]);
     t.push(["almacenamiento", "Discos"], ["red", "Red"], ["actualizaciones", "Actualizaciones", r.actualizaciones.pendientes || ""]);
+    if (ESTADO.wazuh?.vulns) t.push(["software", "Software"]);
   }
   if (n.tipo === "switch" || n.tipo === "router") t.push(["puertos", "Puertos", n.snmp?.puertos?.length || ""]);
   if ((n.ilo_datos && !n.ilo_datos.error) || n.smart?.discos?.length) t.push(["hardware", "Hardware"]);
@@ -813,11 +814,61 @@ function vistaRed(r) {
   ], r.red);
 }
 
-function vistaActualizaciones(r) {
-  const a = r.actualizaciones;
+// ---------- Wazuh por equipo: vulnerabilidades e inventario (ideas de Action1) ----------
+// gravedad de Wazuh → [clase de color, texto, peso para ordenar]; «-» = CVE aún sin puntuar
+const SEV = { Critical: ["critico", "Crítica", 4], High: ["serio", "Alta", 3], Medium: ["aviso", "Media", 2], Low: ["info", "Baja", 1], "-": ["", "Sin puntuar", 0] };
+const sevIns = (s) => `<span class="ins ${(SEV[s] || SEV["-"])[0]}">${(SEV[s] || SEV["-"])[1]}</span>`;
+const wzEquipo = {}; // id → {t, d}: d undefined = cargando, null = error; el servidor lo renueva cada hora
+function wazuhEquipo(id) {
+  const c = wzEquipo[id];
+  if (!c || Date.now() - c.t > 600000) {
+    wzEquipo[id] = { t: Date.now(), d: c?.d };
+    api(`api/wazuh_equipo?id=${encodeURIComponent(id)}`)
+      .then((d) => { wzEquipo[id].d = d.equipo || {}; wzEquipo[id].recibido = d.recibido; })
+      .catch(() => { wzEquipo[id].d = null; })
+      .finally(() => { if (seleccionado === id && (pestana === "actualizaciones" || pestana === "software")) pintarDetalle(false); });
+  }
+  return wzEquipo[id];
+}
+// ¿qué paquetes pendientes corrigen una vulnerabilidad? (cruce por nombre con lo que reporta el agente)
+function parchesConRiesgo(pendientes, vulns) {
+  const v = Object.fromEntries((vulns || []).map((f) => [f[0], f]));
+  return pendientes.map((p) => ({ p, v: v[p] })).sort((a, b) => (b.v?.[4] ?? -1) - (a.v?.[4] ?? -1) || a.p.localeCompare(b.p));
+}
+
+function vistaActualizaciones(r, n) {
+  const a = r.actualizaciones, w = wazuhEquipo(n.id), cuenta = ESTADO.wazuh?.vulns?.[n.id];
   if (a.pendientes == null) return '<div class="nota">Calculando actualizaciones… (tarda un par de minutos tras arrancar el agente)</div>';
-  return `<div class="rejilla-info">${dato("Pendientes", a.pendientes)}${a.seguridad != null ? dato("De seguridad", a.seguridad) : ""}${dato("Reinicio pendiente", a.reinicio ? "sí" : "no")}${dato("Revisado", hace(a.revisado))}</div>` +
-    (a.paquetes.length ? `<ul class="paquetes">${a.paquetes.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : '<div class="nota">El sistema está al día.</div>');
+  const pend = parchesConRiesgo(a.paquetes, w.d?.vulns), conCve = pend.filter((x) => x.v).length;
+  const enPend = new Set(a.paquetes);
+  let html = `<div class="rejilla-info">${dato("Pendientes", a.pendientes)}${a.seguridad != null ? dato("De seguridad", a.seguridad) : ""}${dato("Corrigen CVE", w.d ? conCve : "…")}${dato("Reinicio pendiente", a.reinicio ? "sí" : "no")}${dato("Revisado", hace(a.revisado))}</div>`;
+  html += a.paquetes.length ? `<div class="sp-log-tit">Pendientes, primero los que corrigen vulnerabilidades</div>` + tabla([
+    { t: "Paquete", f: (x) => `<span class="mono">${esc(x.p)}</span>` },
+    { t: "Corrige", f: (x) => (x.v ? `${sevIns(x.v[3])} <span class="mono">${esc(x.v[2])}</span>${x.v[5] > 1 ? ` <small>+${x.v[5] - 1}</small>` : ""}` : '<span style="color:var(--tenue)">—</span>') },
+    { t: "Puntuación", num: 1, f: (x) => (x.v?.[4] != null ? x.v[4].toFixed(1) : "") },
+  ], pend, (x) => (x.v && SEV[x.v[3]]?.[2] >= 3 ? "fallo" : "")) : '<div class="nota">El sistema está al día.</div>';
+  html += `<div class="sp-log-tit" style="margin-top:14px">Vulnerabilidades según Wazuh</div>`;
+  if (!cuenta && w.d && !w.d.vulns) return html + '<div class="nota">Wazuh no detecta paquetes vulnerables en este equipo (o no lo analiza).</div>';
+  if (cuenta) html += `<div class="insignias">${Object.keys(SEV).filter((k) => cuenta[k]).map((k) => `<span class="ins ${SEV[k][0]}">${cuenta[k]} ${SEV[k][1].toLowerCase()}</span>`).join("")}</div>`;
+  if (w.d === undefined) return html + '<div class="nota">Cargando detalle de Wazuh…</div>';
+  if (w.d === null) return html + '<div class="nota">No se pudo leer el detalle de Wazuh.</div>';
+  return html + tabla([
+    { t: "Paquete", f: (f) => `<span class="mono">${esc(f[0])}</span> <small style="color:var(--tenue)">${esc(f[1])}</small>` },
+    { t: "Peor CVE", f: (f) => `<a class="mono" href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(f[2])}" target="_blank" rel="noopener">${esc(f[2])}</a>${f[5] > 1 ? ` <small>+${f[5] - 1}</small>` : ""}` },
+    { t: "Gravedad", f: (f) => sevIns(f[3]) },
+    { t: "Puntuación", num: 1, f: (f) => (f[4] != null ? f[4].toFixed(1) : "") },
+    { t: "Parche", f: (f) => (enPend.has(f[0]) ? '<span class="ins ok">disponible</span>' : '<span style="color:var(--tenue)">aún no</span>') },
+  ], w.d.vulns || []) + `<div class="ayuda" style="margin-top:6px">Los ${(w.d.vulns || []).length} paquetes con peor puntuación · Wazuh lo recalcula cada hora${w.recibido ? ` · recibido ${hace(w.recibido)}` : ""}</div>`;
+}
+
+function vistaSoftware(n) {
+  const w = wazuhEquipo(n.id);
+  if (w.d === undefined) return '<div class="nota">Cargando inventario de Wazuh…</div>';
+  if (!w.d?.paquetes?.length) return '<div class="nota">Wazuh no tiene inventario de software de este equipo.</div>';
+  const lista = w.d.paquetes.filter((p) => coincide("sw", p[0], p[1]));
+  return `<div class="barra-herr">${buscador("sw", "Buscar paquete…")}<span class="ins">${w.d.paquetes.length} instalados</span></div>` +
+    tabla([{ t: "Paquete", f: (p) => `<span class="mono">${esc(p[0])}</span>` }, { t: "Versión", f: (p) => `<span class="mono">${esc(p[1])}</span>` }], lista.slice(0, 500)) +
+    (lista.length > 500 ? `<div class="ayuda">Mostrando 500 de ${lista.length}: afina la búsqueda</div>` : "");
 }
 
 function vistaPuertos(n) {
@@ -900,7 +951,7 @@ function pintarDetalle(recargarGraficas) {
   const foco = document.activeElement?.dataset?.busca;
   const vistas = {
     resumen: () => vistaResumen(n), alertas: () => vistaAlertas(n), servicios: () => vistaServicios(r), docker: () => vistaDocker(r),
-    vms: () => vistaVMs(r), almacenamiento: () => vistaDiscos(r), red: () => vistaRed(r), actualizaciones: () => vistaActualizaciones(r),
+    vms: () => vistaVMs(r), almacenamiento: () => vistaDiscos(r), red: () => vistaRed(r), actualizaciones: () => vistaActualizaciones(r, n), software: () => vistaSoftware(n),
     puertos: () => vistaPuertos(n), hardware: () => vistaHardware(n),
   };
   const cuerpo = $("#det-cuerpo");
@@ -1230,6 +1281,7 @@ function pintarInicio() {
   const act = reps.map((x) => x.actualizaciones).filter(Boolean);
   const pend = act.reduce((a, x) => a + (x.pendientes || 0), 0), seg = act.reduce((a, x) => a + (x.seguridad || 0), 0);
   const reinicio = act.filter((x) => x.reinicio).length;
+  const aReiniciar = reps.filter((x) => x.actualizaciones?.reinicio).map((x) => x.nombre);
   const il = ESTADO.nodos.find((n) => n.ilo_datos)?.ilo_datos;
   $("#kpis").innerHTML = [
     kpi("eq", "Equipos", online, nodos.length, apagados ? `en línea · ${apagados} apagados a propósito` : "en línea", "", "equipos", sparkline(serieResumen((r) => r.online), { color: "var(--ok)" })),
@@ -1239,7 +1291,7 @@ function pintarInicio() {
       servs.some((s) => saludServicio(s)[0] === "critico") ? "critico" : "", "equipos", sparkline(serieResumen((r) => r.sv_ok), { color: "var(--acento)" })),
     kpi("vm", "VMs y LXC", vms.filter((v) => v.estado === "running").length, vms.length, "encendidas (Proxmox)", "", "equipos"),
     kpi("dk", "Contenedores", dk.filter((c) => c.estado === "running").length, dk.length, "Docker en marcha", "", "equipos"),
-    kpi("up", "Actualizaciones", pend, null, [seg && `${seg} de seguridad`, reinicio && `${reinicio} esperan reinicio`].filter(Boolean).join(" · ") || "pendientes en total",
+    kpi("up", "Actualizaciones", pend, null, [seg && `${seg} de seguridad`, reinicio && `reinicio: ${aReiniciar.join(", ")}`].filter(Boolean).join(" · ") || "pendientes en total",
       seg ? "aviso" : "", "equipos"),
   ].join("");
   $("#kpis").querySelectorAll(".kpi .v b").forEach((b) => b.insertAdjacentText("afterend", b.dataset.n === "kpi:w" && il?.encendido === "On" ? " W" : ""));
@@ -1258,6 +1310,7 @@ function pintarInicio() {
   try { pintarCapacidad(); } catch (e) { console.error("capacidad:", e); }
   try { pintarDondeCabe(); } catch (e) { console.error("dónde cabe:", e); }
   try { pintarDiagnostico(); } catch (e) { console.error("diagnóstico:", e); }
+  try { pintarRiesgo(); } catch (e) { console.error("riesgo:", e); }
   try { pintarEstadoServicios(); } catch (e) { console.error("servicios:", e); }
   try { pintarWazuh(); } catch (e) { console.error("wazuh:", e); }
 
@@ -1553,6 +1606,30 @@ function diagnostico(e, ahora) {
     : ["ok", "Wazuh", `Resumen de alertas hace ${min(w)}`, ""]);
   return fil;
 }
+// Parches por riesgo (idea de Action1): equipos ordenados por vulnerabilidades graves, con lo que falta por hacer
+function filasRiesgo(e) {
+  const v = e.wazuh?.vulns || {};
+  return e.nodos.filter((n) => v[n.id] || n.reporte?.actualizaciones?.reinicio || n.reporte?.actualizaciones?.pendientes)
+    .map((n) => ({ n, c: v[n.id] || {}, a: n.reporte?.actualizaciones || {} }))
+    .sort((x, y) => (y.c.Critical || 0) - (x.c.Critical || 0) || (y.c.High || 0) - (x.c.High || 0) || (y.a.pendientes || 0) - (x.a.pendientes || 0));
+}
+function pintarRiesgo() {
+  const cont = $("#d-riesgo");
+  if (!cont) return;
+  if (!ESTADO.wazuh?.vulns) { cont.innerHTML = '<div class="d-vacio">Esperando el recuento de vulnerabilidades de Wazuh (llega cada 5 min)</div>'; return; }
+  const fil = filasRiesgo(ESTADO), crit = fil.filter((f) => f.c.Critical).length, rein = fil.filter((f) => f.a.reinicio);
+  cont.innerHTML = `<div class="sp-global ${crit ? "critico" : rein.length ? "aviso" : "ok"}"><span class="lampara ${crit ? "critico" : rein.length ? "aviso" : "ok"}"></span>${crit ? `${crit} ${crit === 1 ? "equipo" : "equipos"} con CVE críticos` : "Ningún CVE crítico"}${rein.length ? ` · esperan reinicio: ${rein.map((f) => esc(f.n.nombre)).join(", ")}` : ""}</div>` +
+    tabla([
+      { t: "Equipo", f: (f) => `<a href="#" data-abrir="${esc(f.n.id)}">${esc(f.n.nombre)}</a>` },
+      { t: "Crítica", num: 1, f: (f) => (f.c.Critical ? `<b style="color:var(--critico)">${f.c.Critical}</b>` : "") },
+      { t: "Alta", num: 1, f: (f) => f.c.High || "" },
+      { t: "Media", num: 1, f: (f) => f.c.Medium || "" },
+      { t: "Pendientes", num: 1, f: (f) => f.a.pendientes || "" },
+      { t: "Reinicio", f: (f) => (f.a.reinicio ? '<span class="ins aviso">pendiente</span>' : "") },
+    ], fil.slice(0, 15));
+  cont.querySelectorAll("[data-abrir]").forEach((a) => a.addEventListener("click", (ev) => { ev.preventDefault(); abrir(a.dataset.abrir); pestana = "actualizaciones"; pintarDetalle(false); }));
+}
+
 function pintarDiagnostico() {
   const fil = diagnostico(ESTADO, Date.now() / 1000), malos = fil.filter(([s]) => s === "critico" || s === "aviso");
   const peor = malos.some(([s]) => s === "critico") ? "critico" : malos.length ? "aviso" : "ok";

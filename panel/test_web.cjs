@@ -166,3 +166,14 @@ assert.match(elementos['#d-diag'].innerHTML, /2 fuentes con fallo/);
 assert.match(elementos['#d-diag'].innerHTML, /&lt;roto&gt;.*10 min/);
 assert.doesNotMatch(elementos['#d-diag'].innerHTML, /<roto>|NaN|undefined/);
 console.log('OK: diagnóstico de fuentes (agente roto vs apagado, SNMP, iLO viejo, Wazuh, escape)');
+
+// Parches por riesgo (idea de Action1): cruce pendientes × vulnerabilidades y orden de equipos
+cargar('function parchesConRiesgo(', 'function vistaActualizaciones(');
+const pr = vm.runInContext(`parchesConRiesgo(["zlib", "openssl", "vim"], [["openssl", "3.0", "CVE-1", "High", 7.5, 3], ["curl", "8", "CVE-2", "Critical", 9.8, 1]])`, contexto);
+assert.equal(JSON.stringify(pr.map((x) => x.p)), JSON.stringify(["openssl", "vim", "zlib"]));
+assert.equal(pr[0].v[2], "CVE-1");
+cargar('function filasRiesgo(', 'function pintarRiesgo(');
+const fr = vm.runInContext(`filasRiesgo({ wazuh: { vulns: { a: { High: 5 }, b: { Critical: 1 } } }, nodos: [
+  { id: "a" }, { id: "b" }, { id: "c", reporte: { actualizaciones: { reinicio: true } } }, { id: "d", reporte: { actualizaciones: { pendientes: 0 } } }] })`, contexto);
+assert.equal(JSON.stringify(fr.map((f) => f.n.id)), JSON.stringify(["b", "a", "c"]));
+console.log("riesgo OK");

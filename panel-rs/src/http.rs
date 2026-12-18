@@ -247,8 +247,8 @@ fn post(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
                 }
             }
         }
-        "/api/wazuh" => {
-            // resumen de alertas que calcula el propio contenedor wazuh (su agente firma con su token)
+        "/api/wazuh" | "/api/wazuh_detalle" => {
+            // resumen de alertas (cada 5 min) o detalle por equipo (cada hora) que calcula el propio contenedor wazuh
             if !token_de(g, "wazuh", &p.token()) {
                 return json_resp(s, 401, &json!({"error": "token"}));
             }
@@ -256,7 +256,8 @@ fn post(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
                 return json_resp(s, 400, &json!({"error": "cuerpo"}));
             };
             datos["recibido"] = json!(ahora() as i64);
-            match g.datos.wazuh.guardar(&datos) {
+            let destino = if p.ruta == "/api/wazuh" { &g.datos.wazuh } else { &g.datos.wazuh_detalle };
+            match destino.guardar(&datos) {
                 Ok(()) => json_resp(s, 200, &json!({"ok": true})),
                 Err(e) => json_resp(s, 500, &json!({"error": e.to_string()})),
             }
@@ -328,6 +329,14 @@ fn get(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
             "/api/panorama" => match horas() {
                 Ok(h) => historia::abrir(&g.datos.dir).and_then(|c| historia::panorama(&c, h, ahora())).map_err(|e| e.to_string()),
                 Err(()) => return json_resp(s, 400, &json!({"error": "horas"})),
+            },
+            "/api/wazuh_equipo" => match p.param("id") {
+                // vulnerabilidades y paquetes de UN equipo (el detalle entero pesa cientos de KB)
+                Some(id) => {
+                    let d = g.datos.wazuh_detalle.get();
+                    Ok(json!({"recibido": d.get("recibido"), "equipo": d.get("equipos").and_then(|e| e.get(&id))}))
+                }
+                None => return json_resp(s, 400, &json!({"error": "parámetros"})),
             },
             "/api/historia" => match (p.param("host"), horas()) {
                 (Some(host), Ok(h)) => {

@@ -57,7 +57,7 @@ main { padding:28px 28px 48px; max-width:1680px; }
 .gpu-pie { color:var(--suave); font-size:11px; margin-top:12px; }
 
 /* Diagnóstico */
-.d-diag { grid-column: 1 / -1; }
+.d-diag, .d-riesgo { grid-column: 1 / -1; }
 .diag-lista { display: grid; gap: 4px; margin-top: 8px; }
 .diag-fila { display: grid; grid-template-columns: 9px 70px 1fr auto; gap: 10px; align-items: center; padding: 4px 8px; font-size: 13px; }
 .diag-fila code { font-size: 11px; color: var(--tenue); background: var(--panel2); padding: 2px 6px; border-radius: 6px; user-select: all; }
@@ -71,3 +71,4 @@ main { padding:28px 28px 48px; max-width:1680px; }
 .cabe { justify-self: start; padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; }
 .cabe.si { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
 .cabe.no { color: var(--tenue); background: var(--panel2); }
+.ins.serio { color: var(--serio, #fb923c); }
