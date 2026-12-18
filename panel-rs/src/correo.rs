@@ -17,8 +17,32 @@ fn encolar(db: &Connection, t: i64, h: &str, k: &str, a: Value) -> Result<()> {
     Ok(())
 }
 
+// Los cambios de lectura no son incidencias nuevas. Conservamos el recurso
+// (punto de montaje, sensor, VM) y la gravedad como parte de la identidad.
+fn patron(texto: &str) -> String {
+    static LECTURA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"\d+(?:\.\d+)?(?:%| °C| actualizaciones| h$)").unwrap()
+    });
+    LECTURA
+        .replace_all(texto, |c: &regex::Captures| {
+            c[0].trim_start_matches(|x: char| x.is_ascii_digit() || x == '.')
+                .to_owned()
+        })
+        .into_owned()
+}
+
+pub fn reconocidas(db: &Connection) -> Result<Value> {
+    let mut res = json!({});
+    let mut st=db.prepare("select host,max(reconocida) from incidencias where fin is null group by host having count(*)=count(reconocida)")?;
+    for fila in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+        let (h, n) = fila?;
+        res[h] = json!(n);
+    }
+    Ok(res)
+}
+
 pub fn registrar(db: &mut Connection, e: &Value, c: &Value, t: i64) -> Result<()> {
-    let tx = db.transaction()?;
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let mes: String = tx.query_row(
         "select strftime('%Y-%m',?,'unixepoch','localtime')",
         [t],
@@ -31,13 +55,18 @@ pub fn registrar(db: &mut Connection, e: &Value, c: &Value, t: i64) -> Result<()
     let mut anteriores = tx
         .prepare("select host,nivel,texto from incidencias where fin is null")?
         .query_map([], |r| {
+            let texto = r.get::<_, String>(2)?;
             Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
+                (
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    patron(&texto),
+                ),
+                texto,
             ))
         })?
-        .collect::<Result<std::collections::HashSet<_>>>()?;
+        .collect::<Result<std::collections::HashMap<_, _>>>()?;
+    let mut vistas = std::collections::HashSet::new();
     for n in e["nodos"].as_array().into_iter().flatten() {
         if crate::estado::VIRTUALES.contains(&s(n, "tipo")) {
             continue;
@@ -62,7 +91,11 @@ pub fn registrar(db: &mut Connection, e: &Value, c: &Value, t: i64) -> Result<()
         for a in n["alertas"].as_array().into_iter().flatten() {
             let nivel = s(a, "nivel");
             let texto = s(a, "texto");
-            if !anteriores.remove(&(id.into(), nivel.into(), texto.into())) {
+            let clave = (id.to_owned(), nivel.to_owned(), patron(texto));
+            if !vistas.insert(clave.clone()) {
+                continue;
+            }
+            if anteriores.remove(&clave).is_none() {
                 tx.execute(
                     "insert into incidencias(host,nivel,texto,inicio) values(?,?,?,?)",
                     params![id, nivel, texto, t],
@@ -73,7 +106,7 @@ pub fn registrar(db: &mut Connection, e: &Value, c: &Value, t: i64) -> Result<()
             }
         }
     }
-    for (h, n, x) in anteriores {
+    for ((h, n, _), x) in anteriores {
         tx.execute(
             "update incidencias set fin=? where host=? and nivel=? and texto=? and fin is null",
             params![t, h, n, x],
@@ -95,7 +128,17 @@ pub fn registrar(db: &mut Connection, e: &Value, c: &Value, t: i64) -> Result<()
     tx.commit()
 }
 pub fn informe(db: &Connection, mes: &str, wazuh: bool) -> Result<Value> {
-    let filas=db.prepare("select tipo,id,round(100.0*ok/total,2),detalle from mensual where mes=? order by tipo,id")?.query_map([mes],|r|{
+    // En instalaciones anteriores solo hay muestras de ping y sondas de servicio.
+    let filas=db.prepare("with datos as (
+      select tipo,id,round(100.0*ok/total,2) porcentaje,detalle from mensual where mes=?1
+    ), legado as (
+      select 'Equipo' tipo,host id,round(100.0*avg(ping is not null),2) porcentaje,
+        case when max(disco)>80 then json_object('discos',json_array(printf('Máximo %.1f%%',max(disco)))) end detalle
+      from m where ts>=unixepoch(?1||'-01','utc') and ts<unixepoch(?1||'-01','+1 month','utc') group by host
+      union all select 'Servicio',id,round(100.0*avg(ok),2),null from servicio
+      where ts>=unixepoch(?1||'-01','utc') and ts<unixepoch(?1||'-01','+1 month','utc') group by id
+    ) select * from datos union all select * from legado l where not exists(
+      select 1 from datos d where d.tipo=l.tipo and d.id=l.id) order by 1,2")?.query_map([mes],|r|{
 let mut d:Value=serde_json::from_str(&r.get::<_,Option<String>>(3)?.unwrap_or_default()).unwrap_or_default();
 if !wazuh && let Some(o)=d.as_object_mut(){o.remove("wazuh");}
 Ok(json!([r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,f64>(2)?,d]))
@@ -295,8 +338,16 @@ fn agrupacion_reintento_tope_informe() -> Result<()> {
     let mut db = historia::abrir(dir.path())?;
     let c = json!({"modulos":{"correo":true}});
     let mut e = json!({"nodos":[{"id":"pc","online":true,"alertas":[{"nivel":"aviso","texto":"A"},{"nivel":"critico","texto":"B"}],"reporte":{"discos":[{"total":10,"usado":9}]}}],"servicios":[{"servicios":[{"id":"web","estado":{"ok":false}}]}]});
+    assert_eq!(patron("Disco / al 87%"), patron("Disco / al 91%"));
+    db.execute(
+        "insert into servicio(ts,id,ok) values(1702000000,'vpn',1)",
+        [],
+    )?;
+    assert_eq!(informe(&db, "2023-12", false)?["filas"][0][2], 100.);
     let t = 1705000000;
     registrar(&mut db, &e, &c, t)?;
+    db.execute("update incidencias set reconocida='operador'", [])?;
+    assert_eq!(reconocidas(&db)?["pc"], "operador");
     assert_eq!(pendientes(&db, t + 60, 1)?, vec![1]);
     assert_eq!(
         db.query_row("select json_array_length(contenido) from cola", [], |r| r

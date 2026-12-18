@@ -9,7 +9,8 @@ function configurar(p) {
     [".d-cabe", modulo("donde_cabe")], [".d-riesgo, .panel:has(#d-wazuh)", modulo("wazuh")],
     ['[data-v="ajustes"]', p.cliente && p.rol === "admin"], ['[data-v="informe"]', p.cliente],
     ["#gestionado", p.cliente || !!p.marca], ["#cliente", !!p.marca],
-    ['.panel:has(#d-gpu-work),.panel:has(#d-gpu-imac),.dash-red-equipos', modulo("lab")]
+    [".panel:has(#d-watts)", modulo("ilo")],
+    ['.dash-seccion:has(+ .dash-gpus),.dash-gpus,.dash-red-equipos,.panel:has(#d-ping),.panel:has(#d-trafico)' , modulo("lab")]
   ]) document.querySelectorAll(selector).forEach(el => el.hidden = !visible);
   if (p.marca) {
     $("#cliente").textContent = document.title = p.marca.nombre || "";
@@ -25,13 +26,20 @@ async function guardarServicio(k, datos) {
   if (!r.ok) { alert((await r.json()).error || "Acción denegada"); return false; }
   return true;
 }
-function reconocerAlertas() {
+async function reconocerAlertas() {
+  if (!$(".al-tarjeta")) return;
+  const reconocidas = await api("api/reconocidas");
   document.querySelectorAll(".al-tarjeta").forEach(t => {
     const b = document.createElement("button");
-    b.textContent = "Reconocer";
+    const quien = reconocidas[t.dataset.id];
+    b.disabled = !!quien;
+    b.textContent = quien ? "Reconocida por " + quien : "Reconocer";
     b.onclick = async e => {
       e.stopPropagation();
-      if (await guardarServicio("reconocer",{host:t.dataset.id})) b.textContent = "Reconocida";
+      if (await guardarServicio("reconocer",{host:t.dataset.id})) {
+        b.disabled = true;
+        b.textContent = "Reconocida por " + perfil.nombre;
+      }
     };
     t.append(b);
   });
@@ -40,7 +48,7 @@ async function cargarAjustes() {
   const a = await api("api/ajustes"), c = a.correo || {}, v = $("#v-ajustes");
   const campo = (k,t,x="",tipo="text") => `<label>${t}<input name="${k}" type="${tipo}" value="${esc(String(x))}"></label>`;
   v.innerHTML = `<h2>Usuarios</h2>
-    <p>${a.usuarios.map(u => esc(u.nombre)+" · "+u.rol).join(" / ")}</p>
+    <p>${a.usuarios.map(u => esc(u.nombre)+" · "+esc(u.rol)).join(" / ")}</p>
     <form id="cuentas">${campo("nombre","Nombre nuevo o existente")}
     <label>Rol<select name="rol"><option>lector</option><option>operador</option><option>admin</option></select></label>
     ${campo("clave","Nueva clave (vacía para conservar)","","password")}
@@ -72,7 +80,7 @@ async function cargarAjustes() {
   };
 }
 async function cargarInforme() {
-  const mes = location.hash.match(/^#informe\?mes=(\d{4}-\d{2})$/)?.[1] || new Date().toISOString().slice(0,7);
+  const mes = location.hash.match(/^#informe\?mes=(\d{4}-\d{2})$/)?.[1] || new Date().toLocaleDateString("sv-SE").slice(0,7);
   const d = await api("api/informe?mes="+mes);
   const tablaMes = (tit,filas) => `<table><thead><tr>${tit.map(t=>"<th>"+t+"</th>").join("")}</tr></thead><tbody>${filas.map(f=>"<tr>"+f.map(x=>"<td>"+esc(String(x??"—"))+"</td>").join("")+"</tr>").join("")}</tbody></table>`;
   $("#v-informe").innerHTML = `<h2>${esc(perfil.marca?.nombre||"Panel")} · ${mes}</h2>

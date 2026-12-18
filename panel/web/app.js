@@ -1699,7 +1699,7 @@ function pintarWazuh() {
       <div><div class="sp-log-tit">Reglas más repetidas</div>${(w.reglas || []).map(([r, n]) =>
         `<div class="dn-regla"><b>${n}</b><span title="${esc(r)}">${esc(r)}</span></div>`).join("") || '<div class="ayuda">—</div>'}</div>
     </div>
-    <div class="dn-pie">Actualizado hace ${hace <= 0 ? "menos de 1" : hace} min · <a href="${esc(perfil.wazuh || "https://192.168.1.229:8443")}" target="_blank" rel="noopener">abrir Wazuh ↗</a></div>`;
+    <div class="dn-pie">Actualizado hace ${hace <= 0 ? "menos de 1" : hace} min · <a href="${esc(perfil.wazuh)}" target="_blank" rel="noopener">abrir Wazuh ↗</a></div>`;
   // resaltar un tramo al pasar por la leyenda
   cont.querySelectorAll(".dn-item").forEach((it) => {
     it.addEventListener("mouseenter", () => cont.querySelectorAll(".dn-seg").forEach((s) => s.classList.toggle("tenue", s.dataset.k !== it.dataset.k)));
@@ -1745,6 +1745,8 @@ async function refrescar() {
 function mostrarLogin() {
   $("#app").hidden = true;
   perfil = {}; vistaPrevia = null;
+  $("#v-ajustes").replaceChildren();
+  $("#v-informe").replaceChildren();
   $("#login").hidden = false;
   $("#clave").focus();
 }

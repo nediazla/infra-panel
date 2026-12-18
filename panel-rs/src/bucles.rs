@@ -392,7 +392,10 @@ pub fn arrancar_todos(g: &std::sync::Arc<Global>) {
     ];
     crate::correo::arrancar(g);
     for (n, f) in bucles {
-        if !crate::gestion::activo(&g.datos.config.get(), n.trim_start_matches("bucle_")) {continue;}
+        if matches!(n, "bucle_ilo" | "bucle_unifi" | "bucle_scrutiny")
+            && !crate::gestion::activo(&g.datos.config.get(), n.trim_start_matches("bucle_")) {
+            continue;
+        }
         vigilado(n, g.clone(), f);
     }
 }

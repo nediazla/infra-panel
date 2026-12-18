@@ -302,6 +302,7 @@ fn post(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
             match r{Ok(())=>json_resp(s,200,&json!({"ok":true})),Err(e)=>json_resp(s,400,&json!({"error":e}))}
         }
         "/api/logout" => {
+            if let Some(u)=identidad(g,p.cabecera("Cookie"),ahora()){audit(g,crate::py::s(&u,"nombre"),"logout");}
             responder(s, 200, json!({"ok": true}).to_string().as_bytes(), "application/json", &[("Set-Cookie", "infra_sesion=; Max-Age=0; Path=/".into())])
         }
         _ => json_resp(s, 404, &json!({"error": "no existe"})),
@@ -335,8 +336,11 @@ fn get(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
         let Some(u)=identidad(g,p.cabecera("Cookie"),ahora()) else{return json_resp(s,401,&json!({"error":"sesion"}))};
         let c=g.datos.config.get();
         match p.ruta.as_str(){
+            "/api/reconocidas" => match historia::abrir(&g.datos.dir).and_then(|db|crate::correo::reconocidas(&db)){
+                Ok(v)=>return json_resp(s,200,&v),Err(_)=>return json_resp(s,500,&json!({}))
+            },
             "/api/informe"=>return match historia::abrir(&g.datos.dir).and_then(|db|crate::correo::informe(&db,&p.param("mes").unwrap_or_default(),activo(&c,"wazuh"))){Ok(v)=>json_resp(s,200,&v),Err(_)=>json_resp(s,500,&json!({}))},
-            "/api/perfil"=>return json_resp(s,200,&json!({"nombre":u["nombre"],"rol":u["rol"],"modulos":c["modulos"],"marca":c["marca"],"wazuh":c["wazuh_url"],"scrutiny":g.scrutiny_url,"cliente":c.get("usuarios").is_some()})),
+            "/api/perfil"=>return json_resp(s,200,&json!({"nombre":u["nombre"],"rol":u["rol"],"modulos":c["modulos"],"marca":c["marca"],"wazuh":c["wazuh_url"].as_str().unwrap_or("https://192.168.1.229:8443"),"scrutiny":g.scrutiny_url,"cliente":c.get("usuarios").is_some()})),
             "/api/ajustes" if u["rol"]=="admin"=>return json_resp(s,200,&ajustes(&c)),
             "/api/ajustes"=>return json_resp(s,403,&json!({})),
             "/api/red" if !activo(&c,"unifi")=>return json_resp(s,404,&json!({})),
