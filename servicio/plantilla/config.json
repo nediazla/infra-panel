@@ -1,0 +1,10 @@
+{
+  "modulos": {
+    "ilo": false, "unifi": false, "scrutiny": false, "wazuh": false,
+    "seguridad": false, "lab": false, "docker_host": false,
+    "donde_cabe": false, "tablet": false, "correo": false
+  },
+  "marca": {"nombre": "Cliente", "logo": null},
+  "fondo": "oscuro",
+  "usuarios": [{"nombre":"admin","rol":"admin"}]
+}

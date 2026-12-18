@@ -1,0 +1,68 @@
+{
+  "nodos": [
+    {
+      "id": "router",
+      "nombre": "Router",
+      "tipo": "router",
+      "ip": "192.0.2.1",
+      "ping": false
+    },
+    {
+      "id": "switch",
+      "nombre": "Switch",
+      "tipo": "switch",
+      "padre": "router",
+      "ip": "192.0.2.2",
+      "ping": false
+    },
+    {
+      "id": "servidor",
+      "nombre": "Servidor",
+      "tipo": "servidor",
+      "padre": "switch",
+      "ip": "192.0.2.3",
+      "ping": false
+    },
+    {
+      "id": "pc1",
+      "nombre": "PC 1",
+      "tipo": "pc",
+      "padre": "switch",
+      "ip": "192.0.2.4",
+      "ping": false
+    },
+    {
+      "id": "pc2",
+      "nombre": "PC 2",
+      "tipo": "pc",
+      "padre": "switch",
+      "ip": "192.0.2.5",
+      "ping": false
+    },
+    {
+      "id": "pc3",
+      "nombre": "PC 3",
+      "tipo": "pc",
+      "padre": "switch",
+      "ip": "192.0.2.6",
+      "ping": false
+    },
+    {
+      "id": "pc4",
+      "nombre": "PC 4",
+      "tipo": "pc",
+      "padre": "switch",
+      "ip": "192.0.2.7",
+      "ping": false
+    },
+    {
+      "id": "pc5",
+      "nombre": "PC 5",
+      "tipo": "pc",
+      "padre": "switch",
+      "ip": "192.0.2.8",
+      "ping": false
+    }
+  ],
+  "enlaces": []
+}

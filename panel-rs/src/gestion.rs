@@ -103,9 +103,7 @@ pub fn cambiar(g: &Global, n: &str, k: &str, b: &Value) -> Result<(), String> {
                 }
                 u["rol"] = b["rol"].clone();
                 if let Some(p) = b["clave"].as_str().filter(|x| !x.is_empty()) {
-                    let sal = aleatorio(16);
-                    u["sal"] = json!(hex::encode(&sal));
-                    u["clave"] = json!(scrypt_hex(p, &sal));
+                    asignar(&mut u, p);
                 }
                 if u["clave"].is_null() {
                     return Err("falta clave".into());
@@ -121,6 +119,9 @@ pub fn cambiar(g: &Global, n: &str, k: &str, b: &Value) -> Result<(), String> {
             }
         }
         g.datos.config.guardar(&c).map_err(|e| e.to_string())?;
+        if k == "correo" {
+            crate::correo::arrancar(g);
+        }
     }
     audit(g, n, &format!("{k} {} {}", b["nombre"], b["host"]));
     Ok(())
@@ -148,4 +149,41 @@ fn permisos_limite_logo() {
     assert!(permitir(&mut v, 300.));
     assert!(!logo("logo.png", b"<svg>"));
     assert!(!logo("logo.svg", b"<script>"));
+}
+
+/// El instalador aporta una línea por usuario, sin exponer claves en argv.
+pub fn preparar(datos: &crate::ficheros::Datos, nombre: &str) -> Result<(), String> {
+    let mut c = datos.config.get();
+    if nombre.trim().is_empty() || c.get("secreto").is_some() || !c.is_object() {
+        return Err("plantilla o nombre inválido".into());
+    }
+    let mut us = c["usuarios"].as_array().cloned().ok_or("faltan usuarios")?;
+    if !us.iter().any(|u| u["rol"] == "admin") {
+        return Err("falta admin".into());
+    }
+    for u in &mut us {
+        if u["rol"] == "admin" {
+            u["nombre"] = json!(nombre.trim())
+        }
+        let mut p = String::new();
+        std::io::stdin()
+            .read_line(&mut p)
+            .map_err(|e| e.to_string())?;
+        let p = p.trim_end_matches(['\r', '\n']);
+        if p.is_empty() {
+            return Err("clave vacía".into());
+        }
+        asignar(u, p);
+    }
+    if us.iter().filter(|u| u["nombre"] == nombre.trim()).count() != 1 {
+        return Err("nombre duplicado".into());
+    }
+    c["usuarios"] = json!(us);
+    c["secreto"] = json!(hex::encode(aleatorio(32)));
+    datos.config.guardar(&c).map_err(|e| e.to_string())
+}
+fn asignar(u: &mut Value, p: &str) {
+    let sal = aleatorio(16);
+    u["sal"] = json!(hex::encode(&sal));
+    u["clave"] = json!(scrypt_hex(p, &sal));
 }

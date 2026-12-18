@@ -46,6 +46,12 @@ fn global_desde_entorno() -> global::Global {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let opcion = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
+    if let Some(nombre) = opcion("--preparar") {
+        if let Err(e) = gestion::preparar(&global_desde_entorno().datos, &nombre) {
+            eprintln!("{e}"); std::process::exit(1);
+        }
+        return;
+    }
     if let Some(fijo) = opcion("--estado-fijo") {
         // solo para pruebas: estado() con un estado en memoria fijo y un reloj fijo
         let g = global_desde_entorno();

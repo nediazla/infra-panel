@@ -167,7 +167,7 @@ fn pendientes(db: &Connection, t: i64, max: i64) -> Result<Vec<i64>> {
         |r| r.get(0),
     )?;
     if usados >= max {
-        db.execute("update cola set tipo='Resumen' where enviado is null and proximo<=? and tipo!='Informe'",[t])?;
+        db.execute("update cola set contenido=json_set(contenido,'$[0].tipo',tipo),tipo='Resumen' where enviado is null and proximo<=? and tipo not in ('Informe','Resumen')",[t])?;
         return Ok(vec![]);
     }
     let Some((id, k)) = db
@@ -232,8 +232,13 @@ db.execute("insert into cola(host,tipo,inicio,proximo,contenido) select ?1,'Info
             }
             niveles.extend(TODOS.map(String::from));
         } else {
-            html += &format!("<h3>{} · {k}</h3>", esc(&h));
-            for a in serde_json::from_str::<Vec<Value>>(&v).unwrap_or_default() {
+            let eventos = serde_json::from_str::<Vec<Value>>(&v).unwrap_or_default();
+            let tipo = eventos
+                .first()
+                .and_then(|a| a["tipo"].as_str())
+                .unwrap_or(&k);
+            html += &format!("<h3>{} · {}</h3>", esc(&h), esc(tipo));
+            for a in eventos {
                 niveles.push(s(&a, "nivel").to_string());
                 html += &format!("<p>{}</p>", esc(s(&a, "texto")));
             }
@@ -254,20 +259,35 @@ db.execute("insert into cola(host,tipo,inicio,proximo,contenido) select ?1,'Info
     }
     tx.commit()
 }
-pub fn bucle(g: &Global) -> crate::bucles::R {
-    loop {
-        let c = g.datos.config.get();
-        if activo(&c, "correo") {
-            let t = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs() as i64;
-            if let Err(e) = historia::abrir(&g.datos.dir).and_then(|db| paso(&db, &c, t)) {
-                eprintln!("cola {e}")
-            }
-        }
-        std::thread::sleep(std::time::Duration::from_secs(5));
+pub fn arrancar(g: &Global) {
+    static ACTIVO: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+    let mut activo_hilo = ACTIVO.lock().unwrap();
+    if *activo_hilo || !activo(&g.datos.config.get(), "correo") {
+        return;
     }
+    *activo_hilo = true;
+    let datos = crate::ficheros::Datos::new(&g.datos.dir);
+    std::thread::spawn(move || {
+        loop {
+            let c = datos.config.get();
+            if activo(&c, "correo") {
+                let t = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs() as i64;
+                if let Err(e) = historia::abrir(&datos.dir).and_then(|db| paso(&db, &c, t)) {
+                    eprintln!("cola {e}")
+                }
+            } else {
+                let mut running = ACTIVO.lock().unwrap();
+                if !activo(&datos.config.get(), "correo") {
+                    *running = false;
+                    return;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_secs(5));
+        }
+    });
 }
 #[test]
 fn agrupacion_reintento_tope_informe() -> Result<()> {

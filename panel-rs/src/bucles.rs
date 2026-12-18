@@ -390,7 +390,7 @@ pub fn arrancar_todos(g: &std::sync::Arc<Global>) {
         ("bucle_resumen", bucle_resumen),
         ("limpiar_historia", limpiar_historia),
     ];
-    if crate::gestion::activo(&g.datos.config.get(),"correo") || g.datos.config.get()["usuarios"].is_array(){vigilado("correo",g.clone(),crate::correo::bucle);}
+    crate::correo::arrancar(g);
     for (n, f) in bucles {
         if !crate::gestion::activo(&g.datos.config.get(), n.trim_start_matches("bucle_")) {continue;}
         vigilado(n, g.clone(), f);

@@ -1,0 +1,20 @@
+[Unit]
+Description=Panel de infraestructura
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=panel
+Group=panel
+Environment=DATOS=/opt/infra-panel/datos WEB=/opt/infra-panel/web PUERTO=8095
+ExecStart=/opt/infra-panel/bin/infra-panel
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/infra-panel/datos
+
+[Install]
+WantedBy=multi-user.target

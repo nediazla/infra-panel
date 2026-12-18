@@ -1,0 +1,29 @@
+{
+  "modulos": {
+    "ilo": false,
+    "unifi": false,
+    "scrutiny": false,
+    "wazuh": false,
+    "seguridad": false,
+    "lab": false,
+    "docker_host": false,
+    "donde_cabe": false,
+    "tablet": false,
+    "correo": false
+  },
+  "marca": {
+    "nombre": "Ejemplo S.L.",
+    "logo": null
+  },
+  "fondo": "nd2-1",
+  "usuarios": [
+    {
+      "nombre": "admin",
+      "rol": "admin"
+    },
+    {
+      "nombre": "lector",
+      "rol": "lector"
+    }
+  ]
+}
