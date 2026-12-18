@@ -854,7 +854,7 @@ function vistaActualizaciones(r, n) {
   if (w.d === null) return html + '<div class="nota">No se pudo leer el detalle de Wazuh.</div>';
   return html + tabla([
     { t: "Paquete", f: (f) => `<span class="mono">${esc(f[0])}</span> <small style="color:var(--tenue)">${esc(f[1])}</small>` },
-    { t: "Peor CVE", f: (f) => `<a class="mono" href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(f[2])}" target="_blank" rel="noopener">${esc(f[2])}</a>${f[5] > 1 ? ` <small>+${f[5] - 1}</small>` : ""}` },
+    { t: "Peor CVE", f: (f) => `<a class="mono" style="white-space:nowrap" href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(f[2])}" target="_blank" rel="noopener">${esc(f[2])}</a>${f[5] > 1 ? ` <small>+${f[5] - 1}</small>` : ""}` },
     { t: "Gravedad", f: (f) => sevIns(f[3]) },
     { t: "Puntuación", num: 1, f: (f) => (f[4] != null ? f[4].toFixed(1) : "") },
     { t: "Parche", f: (f) => (enPend.has(f[0]) ? '<span class="ins ok">disponible</span>' : '<span style="color:var(--tenue)">aún no</span>') },
