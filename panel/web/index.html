@@ -12,11 +12,13 @@
 <link rel="stylesheet" href="dashboard.css">
 <link rel="stylesheet" href="vistas.css">
 <link rel="stylesheet" href="estilo-cristal.css">
+<link rel="stylesheet" href="servicio.css">
 </head>
 <body>
 <div id="login" hidden>
   <form id="form-login">
     <h1>Infraestructura</h1>
+    <input id="usuario" placeholder="Usuario (admin)" aria-label="Usuario" autocomplete="username">
     <label for="clave">Clave de acceso</label>
     <input type="password" id="clave" placeholder="Clave del panel" autocomplete="current-password" autofocus>
     <button>Entrar</button>
@@ -35,6 +37,8 @@
       <span id="n-servicios" hidden></span>
       <a href="#accesos" data-v="accesos" title="Accesos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg><span class="txt">Accesos</span></a>
       <a href="#alertas" data-v="alertas" title="Alertas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="txt">Alertas</span><span class="cuenta" id="n-alertas-nav"></span></a>
+      <a href="#informe" data-v="informe" hidden><span class="txt">Informe</span></a>
+      <a href="#ajustes" data-v="ajustes" hidden><span class="txt">Ajustes</span></a>
       <a href="/seguridad/" class="externa" title="Centro de seguridad (página propia)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span class="txt">Seguridad</span><svg class="ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></a>
     </nav>
     <div class="menu-pie">
@@ -45,6 +49,7 @@
 
   <div id="contenido">
   <header>
+    <strong id="cliente" hidden></strong>
     <h1 id="titulo-vista">Inicio</h1>
     <div id="resumen"></div>
   </header>
@@ -109,11 +114,14 @@
       <div class="cab-equipos"><h2>Accesos</h2><span class="ayuda">Máquinas con su IP y cómo entrar</span></div>
       <div id="accesos"></div>
     </section>
+    <section class="vista panel gestion" id="v-informe" hidden></section>
+    <section class="vista panel gestion" id="v-ajustes" hidden></section>
     <section class="vista" id="v-alertas" hidden>
       <div class="cab-equipos"><h2>Alertas <span id="n-alertas"></span></h2><span class="ayuda">Pulsa una tarjeta para ver el equipo</span></div>
       <div id="alertas" class="al-grid"></div>
     </section>
   </main>
+    <footer id="gestionado" hidden>Gestionado por nd2tech</footer>
   </div>
 
   <aside id="detalle" hidden>
@@ -131,6 +139,7 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
 <script src="redes.js"></script>
+<script src="servicio.js"></script>
 <script src="app.js"></script>
 <script src="vistas.js"></script>
 <script src="expuesto.js"></script>

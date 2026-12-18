@@ -286,6 +286,7 @@ function pintarAlertas() {
         ${g.alertas.map((a) => `<div class="al-texto"><span class="punto" style="background:${COLOR[a.nivel]}"></span>${esc(a.texto)}</div>`).join("")}</div>`).join("")
     : '<div class="tarjeta al-vacio">✓ Todo en orden</div>';
   $("#alertas").querySelectorAll(".al-tarjeta").forEach((t) => t.addEventListener("click", () => abrir(t.dataset.id, t)));
+  if (perfil.cliente && perfil.rol !== "lector") reconocerAlertas();
 }
 window.pintarAlertas = pintarAlertas;
 

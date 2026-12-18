@@ -607,7 +607,7 @@ function saludDocker(c) {
   return "critico";  // restarting, dead, paused…
 }
 function pintarDockers() {
-  const grupos = HOSTS_DOCKER.map((id) => ESTADO.nodos.find((n) => n.id === id)).filter((n) => n?.reporte?.docker?.length);
+  const grupos = (modulo("docker_host") ? HOSTS_DOCKER : []).map((id) => ESTADO.nodos.find((n) => n.id === id)).filter((n) => n?.reporte?.docker?.length);
   const visibles = (c) => filtro === "todos" || filtro === "docker" || (filtro === "problemas" && ["aviso", "critico"].includes(saludDocker(c)));
   $("#dockers").innerHTML = grupos.map((n) => {
     const lista = n.reporte.docker.filter(visibles).sort((a, b) => a.nombre.localeCompare(b.nombre));
@@ -837,7 +837,7 @@ function parchesConRiesgo(pendientes, vulns) {
 }
 
 function vistaActualizaciones(r, n) {
-  const a = r.actualizaciones, w = wazuhEquipo(n.id), cuenta = ESTADO.wazuh?.vulns?.[n.id];
+  const a = r.actualizaciones, w = modulo("wazuh") ? wazuhEquipo(n.id) : {}, cuenta = ESTADO.wazuh?.vulns?.[n.id];
   if (a.pendientes == null) return '<div class="nota">Calculando actualizaciones… (tarda un par de minutos tras arrancar el agente)</div>';
   const pend = parchesConRiesgo(a.paquetes, w.d?.vulns), conCve = pend.filter((x) => x.v).length;
   const enPend = new Set(a.paquetes);
@@ -847,6 +847,7 @@ function vistaActualizaciones(r, n) {
     { t: "Corrige", f: (x) => (x.v ? `${sevIns(x.v[3])} <span class="mono">${esc(x.v[2])}</span>${x.v[5] > 1 ? ` <small>+${x.v[5] - 1}</small>` : ""}` : '<span style="color:var(--tenue)">—</span>') },
     { t: "Puntuación", num: 1, f: (x) => (x.v?.[4] != null ? x.v[4].toFixed(1) : "") },
   ], pend, (x) => (x.v && SEV[x.v[3]]?.[2] >= 3 ? "fallo" : "")) : '<div class="nota">El sistema está al día.</div>';
+  if (!modulo("wazuh")) return html;
   html += `<div class="sp-log-tit" style="margin-top:14px">Vulnerabilidades según Wazuh</div>`;
   if (!cuenta && w.d && !w.d.vulns) return html + '<div class="nota">Wazuh no detecta paquetes vulnerables en este equipo (o no lo analiza).</div>';
   if (cuenta) html += `<div class="insignias">${Object.keys(SEV).filter((k) => cuenta[k]).map((k) => `<span class="ins ${SEV[k][0]}">${cuenta[k]} ${SEV[k][1].toLowerCase()}</span>`).join("")}</div>`;
@@ -905,7 +906,7 @@ function vistaSmart(sc) {
     { t: "Estado", f: (d) => esc(SMART_ESTADO[d.estado] ?? "Falla") },
     { t: "Temp.", num: 1, f: (d) => temp(d) },
     { t: "Uso", num: 1, f: (d) => (d.horas == null ? "–" : `${Math.round(d.horas).toLocaleString("es-ES")} h`) },
-  ], sc.discos) + `<div class="nota">Última lectura ${sc.discos[0]?.lectura ? hace(Math.max(...sc.discos.map((d) => d.lectura || 0))) : "–"} · Scrutiny lee los discos cada hora. Web: <a href="http://192.168.1.248:8080" target="_blank" rel="noopener">192.168.1.248:8080</a></div>`;
+  ], sc.discos) + `<div class="nota">Última lectura ${sc.discos[0]?.lectura ? hace(Math.max(...sc.discos.map((d) => d.lectura || 0))) : "–"} · Scrutiny lee los discos cada hora. Web: <a href="${esc(perfil.scrutiny)}" target="_blank" rel="noopener">${esc(perfil.scrutiny.replace(/^https?:../, ""))}</a></div>`;
 }
 
 function vistaHardware(n) {
@@ -1068,10 +1069,12 @@ const COMANDOS_LAB = [
   ]],
 ];
 function comandosHost() {
+  if (!modulo("lab")) return "";
   return `<div class="comandos">${COMANDOS_HOST.map(([t, cmds]) => `<div class="bloque-cmd"><h3>${esc(t)}</h3>${cmds.map(([c, d]) =>
     `<div class="cmd"><code>${esc(c)}</code><button class="copiar" data-copiar="${esc(c)}">Copiar</button><span class="ayuda">${esc(d)}</span></div>`).join("")}</div>`).join("")}</div>`;
 }
 function comandosLab() {
+  if (!modulo("lab")) return "";
   return `<div class="comandos">${COMANDOS_LAB.map(([t, cmds]) => `<div class="bloque-cmd"><h3>${esc(t)}</h3>${cmds.map(([c, d]) =>
     `<div class="cmd"><code>${esc(c)}</code><button class="copiar" data-copiar="${esc(c)}">Copiar</button><span class="ayuda">${esc(d)}</span></div>`).join("")}</div>`).join("")}</div>`;
 }
@@ -1143,12 +1146,15 @@ function pintarRed() {
 }
 
 // dentro de la tablet (el panel servido por /panel/ de la oficina) no hay Topología: con tantas animaciones pesa demasiado
-const EN_TABLET = location.pathname.startsWith("/panel/");
+let EN_TABLET = location.pathname.startsWith("/panel/");
 if (EN_TABLET) document.documentElement.classList.add("en-tablet");
 function vistaActual() {
   const v = location.hash.slice(1);
+  if (v.startsWith("informe?") || v === "informe") return "informe";
+  if (v === "ajustes" && perfil.rol === "admin") return v;
+  if (v === "red" && !modulo("unifi")) return "inicio";
   if (EN_TABLET && v === "topologia") return "inicio";
-  if (v === "seguridad") { location.replace("/seguridad/"); return "inicio"; } // enlace antiguo: ahora es una página propia
+  if (v === "seguridad") { if (modulo("seguridad")) location.replace("/seguridad/"); return "inicio"; } // enlace antiguo: ahora es una página propia
   return ["inicio", "topologia", "equipos", "red", "accesos", "alertas"].includes(v) ? v : v === "servicios" ? "equipos" : "inicio";
 }
 // anima la entrada de una zona solo al llegar a ella (no en cada refresco de 5 s)
@@ -1166,6 +1172,8 @@ function mostrarVista() {
   if (v !== vistaPrevia) {
     vistaPrevia = v;
     animarEntrada($("#v-" + v));
+    if (v === "ajustes") cargarAjustes();
+    if (v === "informe") cargarInforme();
     $("#titulo-vista").textContent = $(`#vistas a[data-v="${v}"] .txt`).textContent;
     if (v === "inicio") { if (PANORAMA) requestAnimationFrame(pintarGraficasInicio); ultPanorama = 0; }
     if (v === "equipos" && Date.now() - ultPanorama > 60000) cargarPanorama();
@@ -1308,7 +1316,7 @@ function pintarInicio() {
   $("#d-uso").querySelectorAll(".u-fila").forEach((f) => f.addEventListener("click", () => abrir(f.dataset.id, f)));
   animarNumeros($("#d-uso"));
   try { pintarCapacidad(); } catch (e) { console.error("capacidad:", e); }
-  try { pintarDondeCabe(); } catch (e) { console.error("dónde cabe:", e); }
+  try { if (modulo("donde_cabe")) pintarDondeCabe(); } catch (e) { console.error("dónde cabe:", e); }
   try { pintarDiagnostico(); } catch (e) { console.error("diagnóstico:", e); }
   try { pintarRiesgo(); } catch (e) { console.error("riesgo:", e); }
   try { pintarEstadoServicios(); } catch (e) { console.error("servicios:", e); }
@@ -1600,7 +1608,7 @@ function diagnostico(e, ahora) {
     }
   }
   const w = e.wazuh?.recibido ? edad(e.wazuh.recibido) : null;
-  fil.push(w == null ? ["aviso", "Wazuh", "Nunca ha llegado el resumen de alertas", "token «wazuh» en agentes.json"]
+  if (Object.hasOwn(e,"wazuh")) fil.push(w == null ? ["aviso", "Wazuh", "Nunca ha llegado el resumen de alertas", "token «wazuh» en agentes.json"]
     : w > 3600 ? ["critico", "Wazuh", `Resumen de alertas parado: último hace ${min(w)}`, "ssh wazuh: revisar el envío a /api/wazuh"]
     : w > 900 ? ["aviso", "Wazuh", `Resumen de alertas con retraso: hace ${min(w)}`, "ssh wazuh: revisar el envío a /api/wazuh"]
     : ["ok", "Wazuh", `Resumen de alertas hace ${min(w)}`, ""]);
@@ -1691,7 +1699,7 @@ function pintarWazuh() {
       <div><div class="sp-log-tit">Reglas más repetidas</div>${(w.reglas || []).map(([r, n]) =>
         `<div class="dn-regla"><b>${n}</b><span title="${esc(r)}">${esc(r)}</span></div>`).join("") || '<div class="ayuda">—</div>'}</div>
     </div>
-    <div class="dn-pie">Actualizado hace ${hace <= 0 ? "menos de 1" : hace} min · <a href="https://192.168.1.229:8443" target="_blank" rel="noopener">abrir Wazuh ↗</a></div>`;
+    <div class="dn-pie">Actualizado hace ${hace <= 0 ? "menos de 1" : hace} min · <a href="${esc(perfil.wazuh || "https://192.168.1.229:8443")}" target="_blank" rel="noopener">abrir Wazuh ↗</a></div>`;
   // resaltar un tramo al pasar por la leyenda
   cont.querySelectorAll(".dn-item").forEach((it) => {
     it.addEventListener("mouseenter", () => cont.querySelectorAll(".dn-seg").forEach((s) => s.classList.toggle("tenue", s.dataset.k !== it.dataset.k)));
@@ -1712,6 +1720,7 @@ function pintarWazuh() {
 async function refrescar() {
   try {
     ESTADO = await api("api/estado");
+    if (!perfil.rol) configurar(await api("api/perfil"));
     try { window.pintarRedes?.(ESTADO.redes); } catch (e) { console.error("tarjeta Redes:", e); }   // un fallo aquí no debe impedir que cargue el panel
   } catch { return; }
   $("#login").hidden = true;
@@ -1735,15 +1744,16 @@ async function refrescar() {
 
 function mostrarLogin() {
   $("#app").hidden = true;
+  perfil = {}; vistaPrevia = null;
   $("#login").hidden = false;
   $("#clave").focus();
 }
 
 $("#form-login").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const r = await fetch("api/login", { method: "POST", body: JSON.stringify({ clave: $("#clave").value }) });
+  const r = await fetch("api/login", { method: "POST", body: JSON.stringify({ usuario: $("#usuario").value, clave: $("#clave").value }) });
   if (r.ok) { $("#clave").value = ""; $("#login-error").textContent = ""; refrescar(); }
-  else $("#login-error").textContent = "Clave incorrecta";
+  else $("#login-error").textContent = r.status === 429 ? "Demasiados intentos. Espera cinco minutos." : "Clave incorrecta";
 });
 $("#salir").addEventListener("click", async () => { await fetch("api/logout", { method: "POST" }); mostrarLogin(); });
 $("#cerrar").addEventListener("click", cerrar);
