@@ -45,6 +45,8 @@ fn preparar(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS auditoria(quien TEXT,que TEXT,ts INTEGER DEFAULT(unixepoch()));
          CREATE TABLE IF NOT EXISTS incidencias(host TEXT,nivel TEXT,texto TEXT,inicio INTEGER,fin INTEGER,reconocida TEXT);
+         CREATE TABLE IF NOT EXISTS mensual(mes TEXT,tipo TEXT,id TEXT,ok INTEGER,total INTEGER,detalle TEXT,PRIMARY KEY(mes,tipo,id));
+         CREATE INDEX IF NOT EXISTS abiertas ON incidencias(fin);
          CREATE TABLE IF NOT EXISTS cola(id INTEGER PRIMARY KEY,host TEXT,tipo TEXT,inicio INTEGER,proximo INTEGER,intentos INTEGER DEFAULT 0,enviado INTEGER,contenido TEXT);
          CREATE TABLE IF NOT EXISTS m (host TEXT, ts INTEGER, cpu REAL, mem REAL, disco REAL, rx INTEGER, tx INTEGER, ping REAL);
          CREATE INDEX IF NOT EXISTS m_host_ts ON m(host, ts);

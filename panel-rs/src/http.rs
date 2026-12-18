@@ -335,6 +335,7 @@ fn get(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
         let Some(u)=identidad(g,p.cabecera("Cookie"),ahora()) else{return json_resp(s,401,&json!({"error":"sesion"}))};
         let c=g.datos.config.get();
         match p.ruta.as_str(){
+            "/api/informe"=>return match historia::abrir(&g.datos.dir).and_then(|db|crate::correo::informe(&db,&p.param("mes").unwrap_or_default(),activo(&c,"wazuh"))){Ok(v)=>json_resp(s,200,&v),Err(_)=>json_resp(s,500,&json!({}))},
             "/api/perfil"=>return json_resp(s,200,&json!({"nombre":u["nombre"],"rol":u["rol"],"modulos":c["modulos"],"marca":c["marca"],"wazuh":c["wazuh_url"],"scrutiny":g.scrutiny_url,"cliente":c.get("usuarios").is_some()})),
             "/api/ajustes" if u["rol"]=="admin"=>return json_resp(s,200,&ajustes(&c)),
             "/api/ajustes"=>return json_resp(s,403,&json!({})),

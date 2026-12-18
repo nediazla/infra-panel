@@ -35,7 +35,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-type R = Result<(), String>;
+pub type R = Result<(), String>;
 
 fn ahora() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
@@ -352,6 +352,8 @@ pub fn bucle_resumen(g: &Global) -> R {
     dormir(90); // que ping y servicios tengan datos
     loop {
         let e = crate::estado::estado(g, ahora());
+        let config=g.datos.config.get();
+        if let Err(x)=historia::abrir(&g.datos.dir).and_then(|mut db|crate::correo::registrar(&mut db,&e,&config,ahora() as i64)){eprintln!("mensual {x}")}
         let equipos: Vec<&Value> = e["nodos"].as_array().into_iter().flatten().filter(|n| !crate::estado::VIRTUALES.contains(&s(n, "tipo"))).collect();
         let svs: Vec<&Value> = e["servicios"]
             .as_array()
@@ -388,6 +390,7 @@ pub fn arrancar_todos(g: &std::sync::Arc<Global>) {
         ("bucle_resumen", bucle_resumen),
         ("limpiar_historia", limpiar_historia),
     ];
+    if crate::gestion::activo(&g.datos.config.get(),"correo") || g.datos.config.get()["usuarios"].is_array(){vigilado("correo",g.clone(),crate::correo::bucle);}
     for (n, f) in bucles {
         if !crate::gestion::activo(&g.datos.config.get(), n.trim_start_matches("bucle_")) {continue;}
         vigilado(n, g.clone(), f);

@@ -1,4 +1,5 @@
 //! Servidor del infra-panel: traducción fiel de `panel/servidor.py`.
+mod correo;
 mod gestion;
 
 mod ficheros;

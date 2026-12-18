@@ -62,6 +62,10 @@ pub fn cambiar(g: &Global, n: &str, k: &str, b: &Value) -> Result<(), String> {
     static LOCK: Mutex<()> = Mutex::new(());
     let _lock = LOCK.lock().unwrap();
     let mut c = g.datos.config.get();
+    if k == "prueba" {
+        audit(g, n, k);
+        return crate::correo::prueba(&c["correo"]);
+    }
     if k == "reconocer" {
         let db = historia::abrir(&g.datos.dir).map_err(|e| e.to_string())?;
         db.execute(
@@ -130,4 +134,18 @@ pub fn logo(nombre: &str, b: &[u8]) -> bool {
             }),
             _ => false,
         }
+}
+#[test]
+fn permisos_limite_logo() {
+    assert!(!autorizado("lector", "usuarios"));
+    assert!(autorizado("operador", "reconocer"));
+    assert!(!autorizado("operador", "correo"));
+    let mut v = vec![];
+    for _ in 0..5 {
+        assert!(permitir(&mut v, 0.))
+    }
+    assert!(!permitir(&mut v, 299.));
+    assert!(permitir(&mut v, 300.));
+    assert!(!logo("logo.png", b"<svg>"));
+    assert!(!logo("logo.svg", b"<script>"));
 }

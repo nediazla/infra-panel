@@ -442,4 +442,20 @@ mod tests {
         let n = por_id(&estado(&c.g, 1000.0));
         assert_eq!(n["dl380"]["ilo_datos"], json!({"error": "sin respuesta"}));
     }
+    #[test]
+    fn modulos_y_cookie() {
+        let c = caso(json!([]));
+        assert!(estado(&c.g,1000.) .get("wazuh").is_some());
+        let config=json!({"secreto":"x","modulos":{"wazuh":false,"ilo":false,"scrutiny":false}});
+        c.g.datos.config.guardar(&config).unwrap();
+        let e=estado(&c.g,1000.);
+        assert!(e.get("wazuh").is_none());
+        assert!(por_id(&e)["dl380"].get("ilo_datos").is_none());
+        use crate::gestion::*;
+        let u=usuarios(&config).remove(0);
+        let raw=format!("infra_sesion={}",cookie(&config,&u,2000));
+        assert_eq!(identidad(&c.g,Some(&raw),1000.).unwrap()["rol"],"admin");
+        assert!(identidad(&c.g,Some(&raw),2000.).is_none());
+        assert!(identidad(&c.g,Some(&format!("infra_sesion={}",crate::sesion::firmar("x",2000))),1000.).is_none());
+    }
 }
