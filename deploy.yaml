@@ -39,6 +39,8 @@ verificacion:
     - {url: "http://192.168.1.150:8095/estilo-cristal.css", local: panel/web/estilo-cristal.css}
     - {url: "http://192.168.1.150:8095/diagrama.js", local: panel/web/diagrama.js}
     - {url: "http://192.168.1.150:8095/diagrama.css", local: panel/web/diagrama.css}
+    - {url: "http://192.168.1.150:8095/diagrama-iconos.js", local: panel/web/diagrama-iconos.js}
+    - {url: "http://192.168.1.150:8095/dg-firasans-700.woff2", local: panel/web/dg-firasans-700.woff2}
   pantalla:                # Chromium sin ventana: no toca la pantalla de Nelson
     url: "http://192.168.1.150:8095/#inicio"
     ancho: 1440

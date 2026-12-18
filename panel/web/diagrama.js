@@ -87,7 +87,7 @@ const DG_ICONO = { router: "router", switch: "switch", hipervisor: "server", ser
   pc: "desktop", movil: "phone", wifi: "antenna", extensor: "antenna", iot: "sbc", externo: "cloud", internet: "cloud", desconocido: "block", vswitch: "switch" };
 const DG_TIPO = { router: "router", switch: "switch", hipervisor: "hipervisor", servidor: "servidor", vm: "VM", lxc: "LXC", pc: "equipo",
   movil: "móvil", wifi: "Wi-Fi", extensor: "punto de acceso", iot: "IoT", externo: "VPS", desconocido: "desconocido" };
-const dgIco = (t, cls = "dg-ico") => `<img class="${cls}" src="diagrama/iconos/glyph-${DG_ICONO[t] || t || "block"}.svg" alt="">`;
+const dgIco = (t, cls = "dg-ico") => `<img class="${cls}" src="${DG_SVG[DG_ICONO[t] || t] || DG_SVG.block}" alt="">`;
 const dgCorta = (ip) => (ip && /^192\.168\.1\./.test(ip) ? "." + ip.split(".")[3] : ip || "");
 
 function dgServiciosDe(id) {

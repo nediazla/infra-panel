@@ -1,9 +1,9 @@
-/* Pestaña «Diagrama»: estilo de homelab-diagram (MIT, Goblinmine) — tema oscuro, Fira Sans/Code (OFL). */
-@font-face { font-family: "Fira Sans"; src: url(diagrama/fuentes/FiraSans-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Fira Sans"; src: url(diagrama/fuentes/FiraSans-Medium.woff2) format("woff2"); font-weight: 500; font-display: swap; }
-@font-face { font-family: "Fira Sans"; src: url(diagrama/fuentes/FiraSans-SemiBold.woff2) format("woff2"); font-weight: 600; font-display: swap; }
-@font-face { font-family: "Fira Sans"; src: url(diagrama/fuentes/FiraSans-Bold.woff2) format("woff2"); font-weight: 700; font-display: swap; }
-@font-face { font-family: "Fira Code"; src: url(diagrama/fuentes/FiraCode-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+/* Pestaña «Diagrama»: estilo de homelab-diagram (MIT, Goblinmine) — tema oscuro, Fira Sans/Code (OFL). Licencias en docs/terceros/. */
+@font-face { font-family: "Fira Sans"; src: url(dg-firasans-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Fira Sans"; src: url(dg-firasans-500.woff2) format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Fira Sans"; src: url(dg-firasans-600.woff2) format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Fira Sans"; src: url(dg-firasans-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Fira Code"; src: url(dg-firacode-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
 
 #v-diagrama { display: flex; flex-direction: column; min-height: 0; }
 #v-diagrama[hidden] { display: none; }
