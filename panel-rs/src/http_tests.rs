@@ -308,3 +308,26 @@ fn detalle_de_wazuh_con_token_y_por_equipo_con_sesion() {
     assert!(r["equipo"].is_null());
     assert_eq!(con_sesion(&e, "/api/wazuh_equipo").codigo, 400);
 }
+
+#[test]
+fn sesion_legacy_y_roles_de_cliente() {
+    let e = entorno();
+    let config = json!({"secreto":"prueba","sal":"00","clave":crate::sesion::scrypt_hex("local",&[0])});
+    e.g.datos.config.guardar(&config).unwrap();
+    let login = pedir(&e, "POST", "/api/login", &[], r#"{"clave":"local"}"#);
+    assert_eq!(login.codigo, 200);
+    let antigua = login.h("Set-Cookie").unwrap().split(';').next().unwrap();
+    assert_eq!(pedir(&e, "GET", "/api/ajustes", &[("Cookie", antigua)], "").codigo, 200);
+    let config = json!({"secreto":"prueba","usuarios":[{"nombre":"l","rol":"lector"},{"nombre":"o","rol":"operador"}]});
+    e.g.datos.config.guardar(&config).unwrap();
+    assert_eq!(pedir(&e, "GET", "/api/ajustes", &[("Cookie", antigua)], "").codigo, 401);
+    let db = crate::historia::abrir(&e.g.datos.dir).unwrap();
+    db.execute("insert into incidencias(host,inicio) values('pc',0)", []).unwrap();
+    for (i, codigo) in [(0,403),(1,200)] {
+        let c = format!("infra_sesion={}",crate::gestion::cookie(&config,&config["usuarios"][i],4_000_000_000));
+        let h = [("Cookie", c.as_str())];
+        assert_eq!(pedir(&e,"POST","/api/usuarios",&h,"{}").codigo,403);
+        assert_eq!(pedir(&e,"POST","/api/reconocer",&h,r#"{"host":"pc"}"#).codigo,codigo);
+    }
+    assert_eq!(crate::correo::reconocidas(&db).unwrap()["pc"],"o");
+}

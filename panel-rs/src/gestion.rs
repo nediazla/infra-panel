@@ -68,11 +68,15 @@ pub fn cambiar(g: &Global, n: &str, k: &str, b: &Value) -> Result<(), String> {
     }
     if k == "reconocer" {
         let db = historia::abrir(&g.datos.dir).map_err(|e| e.to_string())?;
-        db.execute(
-            "update incidencias set reconocida=? where host=? and fin is null",
-            [n, b["host"].as_str().ok_or("host")?],
-        )
-        .map_err(|e| e.to_string())?;
+        let filas = db
+            .execute(
+                "update incidencias set reconocida=? where host=? and fin is null",
+                [n, b["host"].as_str().ok_or("host")?],
+            )
+            .map_err(|e| e.to_string())?;
+        if filas == 0 {
+            return Err("Sin incidencias registradas. Espera al siguiente muestreo.".into());
+        }
     } else {
         if k == "correo" {
             let mut mail = b["correo"].clone();

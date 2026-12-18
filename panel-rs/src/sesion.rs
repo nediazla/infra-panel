@@ -1,4 +1,4 @@
-//! Sesión (cookie `infra_sesion` firmada con HMAC-SHA256) y clave (scrypt), compatibles con el `.py`.
+//! Firma HMAC-SHA256 y scrypt compatible con las claves del panel original.
 
 use crate::ficheros::Datos;
 use hmac::{Hmac, KeyInit, Mac};

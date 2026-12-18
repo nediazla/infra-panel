@@ -67,7 +67,7 @@ const busquedas = {};
 
 async function api(ruta, opts) {
   const r = await fetch(ruta, opts);
-  if (r.status === 401) { mostrarLogin(); throw new Error("sesion"); }
+  if (r.status === 401) { $("#usuario").hidden = !(await r.json()).multiusuario; mostrarLogin(); throw new Error("sesion"); }
   return r.json();
 }
 

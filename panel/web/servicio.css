@@ -10,7 +10,7 @@
 @page {size:A4;margin:14mm}
 @media print {
   body:has(#v-informe:not([hidden])) :is(#menu,header,#marca-barra,#detalle,#velo,button,input) {display:none!important}
-  body:has(#v-informe:not([hidden])) :is(#app,main,#v-informe),body:has(#v-informe:not([hidden])),html:has(#v-informe:not([hidden])) {display:block!important;overflow:visible!important;height:auto!important;margin:0!important;padding:0!important;background:white!important;color:black!important}
+  body:has(#v-informe:not([hidden])) :is(#app,#contenido,main,#v-informe),body:has(#v-informe:not([hidden])),html:has(#v-informe:not([hidden])) {display:block!important;overflow:visible!important;height:auto!important;margin:0!important;padding:0!important;background:white!important;color:black!important}
   #v-informe * {color:black!important;font-size:10pt}
   #v-informe tr {break-inside:avoid}
 }

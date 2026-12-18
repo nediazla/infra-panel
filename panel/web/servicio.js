@@ -2,6 +2,7 @@ let perfil = {};
 const modulo = k => perfil.modulos?.[k] !== false;
 function configurar(p) {
   perfil = p;
+  $("#usuario").hidden = !p.cliente;
   EN_TABLET = modulo("tablet") && location.pathname.startsWith("/panel/");
   document.documentElement.classList.toggle("en-tablet", EN_TABLET);
   for (const [selector, visible] of [

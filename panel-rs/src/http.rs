@@ -333,7 +333,11 @@ fn get(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
         return json_resp(s, 200, &Value::Object(datos));
     }
     if p.ruta.starts_with("/api/") {
-        let Some(u)=identidad(g,p.cabecera("Cookie"),ahora()) else{return json_resp(s,401,&json!({"error":"sesion"}))};
+        let Some(u)=identidad(g,p.cabecera("Cookie"),ahora()) else {
+            let mut error=json!({"error":"sesion"});
+            if g.datos.config.get()["usuarios"].is_array(){error["multiusuario"]=json!(true);}
+            return json_resp(s,401,&error);
+        };
         let c=g.datos.config.get();
         match p.ruta.as_str(){
             "/api/reconocidas" => match historia::abrir(&g.datos.dir).and_then(|db|crate::correo::reconocidas(&db)){
@@ -395,10 +399,10 @@ fn get(g: &Global, p: &Peticion, s: &mut TcpStream) -> std::io::Result<()> {
             "nd2-1"=>"fondo-1.webp","nd2-2"=>"fondo-2.webp","nd2-3"=>"fondo-3.webp","nd2-4"=>"fondo-4.webp",
             _=>return responder(s,204,b"","image/webp",&[])
         };
-        if let Ok(b)=std::fs::read(g.web.join("fondos").join(file)){return responder(s,200,&b,"image/webp",&[("Cache-Control","no-store".into())])}
+        if let Ok(b)=std::fs::read(g.web.join("fondos").join(file)){return responder(s,200,&b,"image/webp",&[])}
     }
     if matches!(nombre,"logo.png"|"logo.svg"){
-        if g.datos.config.get()["marca"]["logo"]==nombre && let Ok(b)=std::fs::read(g.datos.dir.join(nombre)) && logo(nombre,&b){
+        if g.datos.config.get()["marca"]["logo"]==nombre && std::fs::metadata(g.datos.dir.join(nombre)).is_ok_and(|m|m.is_file() && m.len()<=1048576) && let Ok(b)=std::fs::read(g.datos.dir.join(nombre)) && logo(nombre,&b){
             return responder(s,200,&b,if nombre=="logo.svg"{"image/svg+xml"}else{"image/png"},&[("Content-Security-Policy","default-src 'none'; sandbox".into()),("X-Content-Type-Options","nosniff".into())])
         }
         return responder(s,404,b"","text/plain",&[])
